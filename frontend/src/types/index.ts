@@ -1,0 +1,217 @@
+export type ProjectStatus = 'active' | 'archived';
+export type ProjectHealth = 'on_track' | 'at_risk' | 'empty';
+export type UserRole = 'admin' | 'ceo' | 'pm' | 'member';
+export type TaskStatus = 'todo' | 'in_progress' | 'completed';
+export type TaskPriority = 'low' | 'medium' | 'high';
+export type WorkloadHealth = 'available' | 'balanced' | 'overloaded';
+export type Vertical = 'product' | 'infrastructure' | 'automation' | 'cloud_native' | 'leadership';
+
+export interface AuthUser {
+  id: number;
+  email: string;
+  name: string;
+  role: UserRole;
+  employee_id: number | null;
+  is_active: boolean;
+  can_manage: boolean;
+  created_at: string;
+}
+
+export interface Employee {
+  id: number;
+  name: string;
+  email: string;
+  role: string;
+  vertical: Vertical;
+  capacity_limit: number;
+  created_at: string;
+  active_task_count: number;
+  completed_task_count: number;
+  active_load_points: number;
+  project_count: number;
+  allocated_percent: number;
+  workload_status: WorkloadHealth;
+}
+
+export interface EmployeeProjectAllocation {
+  project_id: number;
+  project_name: string;
+  vertical: Vertical;
+  status: ProjectStatus;
+  allocation_percent: number;
+}
+
+export interface EmployeeProfile {
+  employee: Employee;
+  allocations: EmployeeProjectAllocation[];
+  tasks: Task[];
+  efficiency_percent: number;
+  high_active_count: number;
+  medium_active_count: number;
+  low_active_count: number;
+}
+
+export interface ProjectCounts {
+  total: number;
+  todo: number;
+  in_progress: number;
+  completed: number;
+  completion_rate: number;
+  overdue: number;
+}
+
+export interface ProjectMemberChip {
+  id: number;
+  name: string;
+  role: string;
+  vertical: Vertical;
+  allocation_percent: number;
+}
+
+export interface Project {
+  id: number;
+  name: string;
+  description: string | null;
+  vertical: Vertical;
+  status: ProjectStatus;
+  health: ProjectHealth;
+  due_date: string | null;
+  created_at: string;
+  updated_at: string;
+  counts: ProjectCounts;
+  members: ProjectMemberChip[];
+}
+
+export interface ActivityLog {
+  id: number;
+  event_type: string;
+  entity_type: string;
+  entity_id: number | null;
+  summary: string;
+  created_at: string;
+}
+
+export interface TaskCollaboratorChip {
+  id: number;
+  name: string;
+  role: string;
+  vertical: Vertical;
+}
+
+export interface TaskComment {
+  id: number;
+  task_id: number;
+  author_user_id: number | null;
+  author_name: string;
+  body: string;
+  created_at: string;
+}
+
+export interface Task {
+  id: number;
+  project_id: number;
+  project_name: string;
+  project_vertical: Vertical;
+  assignee_id: number | null;
+  assignee_name: string | null;
+  assignee_role: string | null;
+  assignee_vertical: Vertical | null;
+  collaborators: TaskCollaboratorChip[];
+  title: string;
+  description: string | null;
+  status: TaskStatus;
+  priority: TaskPriority;
+  due_date: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectDetail extends Project {
+  tasks: Task[];
+}
+
+export interface DashboardKPIs {
+  total_projects: number;
+  active_projects: number;
+  total_employees: number;
+  total_tasks: number;
+  completed_tasks: number;
+  pending_tasks: number;
+  in_progress_tasks: number;
+  unassigned_tasks: number;
+  completion_rate: number;
+}
+
+export interface VerticalStat {
+  vertical: Vertical;
+  member_count: number;
+  project_count: number;
+  todo_count: number;
+  in_progress_count: number;
+  completed_count: number;
+  total_count: number;
+  completion_rate: number;
+  lead_name: string | null;
+}
+
+export interface EmployeeWorkload {
+  employee_id: number;
+  name: string;
+  role: string;
+  vertical: Vertical;
+  capacity_limit: number;
+  todo_count: number;
+  in_progress_count: number;
+  completed_count: number;
+  total_count: number;
+  active_load_points: number;
+  utilization_percent: number;
+  health_status: WorkloadHealth;
+}
+
+export interface EmptyProjectItem {
+  id: number;
+  name: string;
+  vertical: Vertical;
+  status: ProjectStatus;
+}
+
+export interface DashboardSummary {
+  kpis: DashboardKPIs;
+  vertical_stats: VerticalStat[];
+  employee_workload: EmployeeWorkload[];
+  needs_attention: {
+    high_priority_todo: Task[];
+    unassigned_tasks: Task[];
+    empty_projects: EmptyProjectItem[];
+  };
+}
+
+export interface SearchResultItem {
+  id: number;
+  label: string;
+  subtitle: string;
+  type: 'project' | 'task' | 'employee';
+  project_id: number | null;
+  status: string | null;
+  priority: string | null;
+  vertical: Vertical | null;
+}
+
+export interface GlobalSearchResponse {
+  query: string;
+  projects: SearchResultItem[];
+  tasks: SearchResultItem[];
+  employees: SearchResultItem[];
+}
+
+export interface TaskQueryParams {
+  q?: string;
+  project_id?: number;
+  vertical?: string;
+  status?: string;
+  assignee_id?: string;
+  priority?: string;
+  sort_by?: 'created_at' | 'priority' | 'due_date';
+  order?: 'asc' | 'desc';
+}

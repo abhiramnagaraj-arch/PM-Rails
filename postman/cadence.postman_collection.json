@@ -1,0 +1,112 @@
+{
+  "info": {
+    "name": "Cadence API",
+    "description": "Project & Task Management API collection for Cadence (FastAPI backend).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000/api/v1"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health"
+      }
+    },
+    {
+      "name": "Dashboard Summary",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/dashboard/summary"
+      }
+    },
+    {
+      "name": "Global Search (Ctrl+K)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/search?q=billing"
+      }
+    },
+    {
+      "name": "List Projects",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/projects"
+      }
+    },
+    {
+      "name": "Create Project",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Mobile Sync Engine\",\n  \"description\": \"Offline-first queue for mobile check-ins\",\n  \"status\": \"active\",\n  \"due_date\": \"2027-02-01\"\n}"
+        },
+        "url": "{{baseUrl}}/projects"
+      }
+    },
+    {
+      "name": "Get Project Detail",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/projects/1"
+      }
+    },
+    {
+      "name": "List Tasks (Filtered & Sorted)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/tasks?status=todo&sort_by=priority&order=desc"
+      }
+    },
+    {
+      "name": "Create Task",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"project_id\": 1,\n  \"assignee_id\": 1,\n  \"title\": \"Add retry queue telemetry\",\n  \"description\": \"Track failed jobs per minute\",\n  \"status\": \"todo\",\n  \"priority\": \"high\"\n}"
+        },
+        "url": "{{baseUrl}}/tasks"
+      }
+    },
+    {
+      "name": "Update Task Status",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"in_progress\"\n}"
+        },
+        "url": "{{baseUrl}}/tasks/1"
+      }
+    },
+    {
+      "name": "List Employees",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/employees"
+      }
+    },
+    {
+      "name": "Create Employee",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Jordan Rivera\",\n  \"email\": \"jordan.rivera@cadence.local\",\n  \"role\": \"Fullstack Engineer\",\n  \"capacity_limit\": 8\n}"
+        },
+        "url": "{{baseUrl}}/employees"
+      }
+    }
+  ]
+}

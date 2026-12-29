@@ -1,0 +1,9 @@
+.git
+.gitignore
+log/*
+tmp/*
+!log/.keep
+!tmp/.keep
+.env
+*.sqlite3
+coverage

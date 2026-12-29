@@ -1,0 +1,32 @@
+class User < ApplicationRecord
+  ROLES = %w[admin ceo pm member].freeze
+  MANAGE_ROLES = %w[admin ceo pm].freeze
+  EMAIL_REGEX = /\A[^@\s]+@[^@\s]+\.[^@\s]+\z/
+
+  has_secure_password
+
+  belongs_to :employee, optional: true
+  has_many :task_comments, foreign_key: :author_user_id, dependent: :nullify
+
+  before_validation :normalize_fields
+
+  validates :email, presence: true, length: { maximum: 255 },
+                    format: { with: EMAIL_REGEX, message: "must be a valid email address" },
+                    uniqueness: { case_sensitive: false }
+  validates :name, presence: true, length: { minimum: 1, maximum: 120 }
+  validates :role, inclusion: { in: ROLES }
+  validates :employee_id, uniqueness: true, allow_nil: true
+
+  def can_manage
+    MANAGE_ROLES.include?(role)
+  end
+  alias_method :can_manage?, :can_manage
+
+  private
+
+  def normalize_fields
+    self.email = email.strip.downcase if email.is_a?(String)
+    self.name = name.strip if name.is_a?(String)
+    self.role = "member" if role.nil?
+  end
+end

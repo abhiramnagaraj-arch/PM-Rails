@@ -1,0 +1,132 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: light;
+    min-height: 100%;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    background-color: #f6f5f2;
+    color: #18181b;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    @apply antialiased transition-colors duration-200;
+  }
+
+  .dark body {
+    background-color: #0c0c0e;
+    color: #f4f4f5;
+  }
+
+  /* Crisp native select dropdown contrast across Windows/Chrome in Day & Night */
+  select {
+    color-scheme: light;
+  }
+  select option {
+    background-color: #ffffff;
+    color: #18181b;
+  }
+  .dark select {
+    color-scheme: dark;
+  }
+  .dark select option {
+    background-color: #1c1c20;
+    color: #f4f4f5;
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea {
+    @apply focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-100/20;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  @apply rounded-full bg-zinc-300/80 dark:bg-zinc-700/80;
+}
+
+@layer components {
+  /* Calm, flat, editorial surface card — whisper-thin border, subtle shadow */
+  .tile {
+    @apply relative rounded-xl border border-[#E6E4DE] bg-white shadow-subtle transition-colors duration-150 dark:border-[#25252A] dark:bg-[#151518] dark:shadow-none;
+  }
+
+  .tile-hover {
+    @apply transition-all duration-150 hover:border-[#D4D1C8] hover:shadow-elevated dark:hover:border-[#34343B] dark:hover:bg-[#19191D];
+  }
+
+  /* Soft borderless tonal row / chip container */
+  .tonal {
+    @apply rounded-lg bg-[#F4F3EF] transition-colors dark:bg-[#1D1D22];
+  }
+
+  .tile-soft {
+    @apply rounded-xl border border-[#E6E4DE] bg-[#FAF9F6] dark:border-[#25252A] dark:bg-[#141417];
+  }
+
+  /* High-contrast refined primary button — calm obsidian ink / crisp light button */
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#18181B] px-3.5 py-2 text-[13px] font-medium text-white shadow-sm transition hover:bg-[#2E2E33] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#F4F4F5] dark:text-[#0C0C0E] dark:hover:bg-white;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E2DFD9] bg-white px-3 py-2 text-[13px] font-medium text-[#27272A] transition hover:border-[#CFCBC2] hover:bg-[#FAF9F6] active:scale-[0.99] disabled:opacity-45 dark:border-[#2C2C32] dark:bg-[#18181C] dark:text-[#E4E4E7] dark:hover:border-[#3E3E46] dark:hover:bg-[#202025];
+  }
+
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-[13px] font-medium text-white transition hover:bg-rose-500 active:scale-[0.99] disabled:opacity-50;
+  }
+
+  .icon-btn {
+    @apply inline-flex items-center justify-center rounded-lg p-1.5 text-zinc-500 transition hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100;
+  }
+
+  .field {
+    @apply w-full rounded-lg border border-[#DDDAD3] bg-white px-3.5 py-2 text-sm text-[#18181B] placeholder:text-zinc-400 transition focus:border-zinc-500 focus:ring-2 focus:ring-zinc-900/10 dark:border-[#2E2E35] dark:bg-[#0F0F12] dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-zinc-500 dark:focus:ring-zinc-100/10;
+  }
+
+  .page-title {
+    @apply text-2xl font-semibold tracking-[-0.025em] text-[#18181B] dark:text-[#F4F4F5] sm:text-[28px];
+  }
+
+  .page-subtitle {
+    @apply mt-1 text-sm text-[#6B6862] dark:text-[#9A9AA3];
+  }
+
+  .section-title {
+    @apply text-[15px] font-semibold tracking-[-0.015em] text-[#18181B] dark:text-[#F4F4F5];
+  }
+}
