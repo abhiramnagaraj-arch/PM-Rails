@@ -1,30 +1,39 @@
 module Api
   module V1
     class TasksController < ApplicationController
-      before_action :authenticate_user!, except: %i[destroy add_collaborator remove_collaborator]
-      before_action :require_manager!, only: %i[destroy add_collaborator remove_collaborator]
+      before_action :authenticate_user!
 
       def index
         render json: TaskService.list(
-          q: params[:q],
-          project_id: params[:project_id],
-          vertical: params[:vertical],
-          status: params[:status],
-          assignee_id: params[:assignee_id],
-          priority: params[:priority],
-          sort_by: params[:sort_by].presence || "created_at",
-          order: params[:order].presence || "desc"
+          {
+            q: params[:q],
+            project_id: params[:project_id],
+            vertical: params[:vertical],
+            status: params[:status],
+            assignee_id: params[:assignee_id],
+            priority: params[:priority],
+            sort_by: params[:sort_by].presence || "created_at",
+            order: params[:order].presence || "desc"
+          },
+          current_user: current_user
         )
       end
 
       def show
-        render json: TaskService.get(parse_id_param!(:id))
+        task = find_accessible_task!(parse_id_param!(:id))
+        render json: TaskSerializer.render(task)
       end
 
       def create
         body = json_body
+        project_id = require_int(body, "project_id", min: 1)
+        project = Project.find_by(id: project_id)
+        unless project && ProjectAccessScope.can_view_project?(current_user, project)
+          raise ApiErrors::NotFoundError.new("Project with id #{project_id} was not found.")
+        end
+
         attrs = {
-          project_id: require_int(body, "project_id", min: 1),
+          project_id: project_id,
           title: require_string(body, "title", min: 2, max: 200),
           description: optional_string(body, "description", max: 3000),
           status: optional_enum(body, "status", Task::STATUSES, default: "todo"),
@@ -33,10 +42,12 @@ module Api
           due_date: optional_date(body, "due_date")
         }
 
-        unless current_user.can_manage
-          unless TaskService.employee_on_project?(attrs[:project_id], current_user.employee_id)
-            raise ApiErrors::ForbiddenError.new("You can only add tasks to projects you are allocated to.")
-          end
+        probe = Task.new(project: project)
+        unless current_ability.can?(:create, probe)
+          raise ApiErrors::ForbiddenError.new("You can only add tasks to projects you own or are allocated to.")
+        end
+
+        unless ProjectAccessScope.can_manage_project?(current_user, project)
           if !attrs[:assignee_id].nil? && attrs[:assignee_id] != current_user.employee_id
             raise ApiErrors::ForbiddenError.new("Members can only assign new tasks to themselves.")
           end
@@ -48,20 +59,18 @@ module Api
 
       def update
         task_id = parse_id_param!(:id)
+        existing = find_accessible_task!(task_id)
         body = json_body
 
-        unless current_user.can_manage
-          existing = TaskService.find_detailed!(task_id)
-          is_owner = existing.assignee_id.present? && existing.assignee_id == current_user.employee_id
-          is_collab = current_user.employee_id.present? &&
-                      existing.task_collaborators.any? { |c| c.employee_id == current_user.employee_id }
-          unless is_owner || is_collab
+        can_full = current_ability.can?(:manage_full, existing)
+        unless can_full
+          unless current_ability.can?(:update_status, existing)
             raise ApiErrors::ForbiddenError.new("View only. You can only update status on tasks you are working on.")
           end
 
           keys = body.keys
           if keys.empty? || (keys - ["status"]).any?
-            raise ApiErrors::ForbiddenError.new("Members can only update the status of their own tasks.")
+            raise ApiErrors::ForbiddenError.new("You can only update the status of tasks assigned to or collaborated by you.")
           end
         end
 
@@ -78,52 +87,77 @@ module Api
       end
 
       def destroy
-        TaskService.delete(parse_id_param!(:id))
+        task = find_accessible_task!(parse_id_param!(:id))
+        authorize! :manage_full, task
+
+        TaskService.delete(task.id)
         head :no_content
       end
 
       def add_collaborator
-        task_id = parse_id_param!(:task_id)
+        task = find_accessible_task!(parse_id_param!(:task_id))
+        authorize! :manage_full, task
+
         body = json_body
         employee_id = require_int(body, "employee_id", min: 1)
 
-        render json: TaskService.add_collaborator(task_id, employee_id, actor_name: current_user.name),
+        render json: TaskService.add_collaborator(task.id, employee_id, actor_name: current_user.name),
                status: :created
       end
 
       def remove_collaborator
+        task = find_accessible_task!(parse_id_param!(:task_id))
+        authorize! :manage_full, task
+
         render json: TaskService.remove_collaborator(
-          parse_id_param!(:task_id),
+          task.id,
           parse_id_param!(:employee_id),
           actor_name: current_user.name
         )
       end
 
       def list_comments
-        render json: TaskService.list_comments(parse_id_param!(:task_id))
+        task = find_accessible_task!(parse_id_param!(:task_id))
+        render json: TaskService.list_comments(task.id)
       end
 
       def add_comment
-        task_id = parse_id_param!(:task_id)
+        task = find_accessible_task!(parse_id_param!(:task_id))
+        probe = TaskComment.new(task: task, author_user: current_user)
+        unless current_ability.can?(:create, probe)
+          raise ApiErrors::ForbiddenError.new("Only project owners, members, or task participants can comment.")
+        end
+
         body = json_body
         comment_body = require_string(body, "body", min: 1, max: 2000)
 
-        render json: TaskService.add_comment(task_id, comment_body, user: current_user), status: :created
+        render json: TaskService.add_comment(task.id, comment_body, user: current_user), status: :created
       end
 
       def delete_comment
-        TaskService.delete_comment(
-          parse_id_param!(:task_id),
-          parse_id_param!(:comment_id),
-          user: current_user
-        )
+        task = find_accessible_task!(parse_id_param!(:task_id))
+        comment = TaskComment.find_by(id: parse_id_param!(:comment_id), task_id: task.id)
+        raise ApiErrors::NotFoundError.new("Comment not found on this task.") unless comment
+
+        authorize! :destroy, comment
+        comment.destroy!
         head :no_content
       end
 
       def history
-        task_id = parse_id_param!(:task_id)
+        task = find_accessible_task!(parse_id_param!(:task_id))
         limit = parse_query_int(:limit, default: 50, min: 1, max: 200)
-        render json: TaskService.history(task_id, limit: limit)
+        render json: TaskService.history(task.id, limit: limit)
+      end
+
+      private
+
+      def find_accessible_task!(task_id)
+        task = TaskService.find_detailed!(task_id)
+        unless ProjectAccessScope.can_view_project?(current_user, task.project)
+          raise ApiErrors::NotFoundError.new("Task with id #{task_id} was not found.")
+        end
+        task
       end
     end
   end

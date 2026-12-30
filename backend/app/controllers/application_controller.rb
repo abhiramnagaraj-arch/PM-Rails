@@ -2,6 +2,10 @@ class ApplicationController < ActionController::API
   attr_reader :current_user
 
   rescue_from ApiErrors::ApiError, with: :render_api_error
+  rescue_from CanCan::AccessDenied do |err|
+    render json: { error: { code: "FORBIDDEN", message: err.message.presence || "You do not have permission to perform this action." } },
+           status: :forbidden
+  end
   rescue_from ActiveRecord::RecordNotFound do |err|
     render json: { error: { code: "NOT_FOUND", message: err.message } }, status: :not_found
   end
@@ -70,18 +74,26 @@ class ApplicationController < ActionController::API
     @current_user = user
   end
 
+  def current_ability
+    @current_ability ||= Ability.new(current_user)
+  end
+
   def require_manager!
     authenticate_user!
     return if current_user.can_manage
 
-    raise ApiErrors::ForbiddenError.new("This action requires manager privileges (Admin, CEO, or PM).")
+    raise ApiErrors::ForbiddenError.new("This action requires Admin or Super Admin privileges.")
+  end
+
+  def require_super_admin!
+    authenticate_user!
+    return if current_user.super_admin?
+
+    raise ApiErrors::ForbiddenError.new("This action requires Super Admin privileges.")
   end
 
   def require_admin!
-    authenticate_user!
-    return if current_user.role == "admin"
-
-    raise ApiErrors::ForbiddenError.new("This action requires Admin privileges.")
+    require_super_admin!
   end
 
   def json_body

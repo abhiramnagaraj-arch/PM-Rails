@@ -21,12 +21,13 @@ module ProjectService
   end
 
   def find!(project_id)
-    Project.find_by(id: project_id) ||
+    Project.includes(:owner).find_by(id: project_id) ||
       raise(ApiErrors::NotFoundError.new("Project with id #{project_id} was not found."))
   end
 
-  def list_with_counts(status: nil, vertical: nil)
-    scope = Project.left_joins(:tasks)
+  def list_with_counts(status: nil, vertical: nil, current_user: nil)
+    scope = current_user ? ProjectAccessScope.visible_projects(current_user) : Project.all
+    scope = scope.includes(:owner).left_joins(:tasks)
     scope = scope.where(status: status) if status.present?
     scope = scope.where(vertical: vertical) if vertical.present?
 
@@ -98,17 +99,18 @@ module ProjectService
     }
   end
 
-  def serialize_project(project, total, todo, in_progress, completed, overdue, members)
+  def serialize_project(project, total, todo, in_progress, completed, overdue, members, current_user: nil)
     ProjectSerializer.render(
       project,
       counts: build_counts(total, todo, in_progress, completed, overdue),
       members: members,
-      health: compute_health(project.status, total, overdue, members.length)
+      health: compute_health(project.status, total, overdue, members.length),
+      current_user: current_user
     )
   end
 
-  def list(status: nil, vertical: nil)
-    rows = list_with_counts(status: status, vertical: vertical)
+  def list(status: nil, vertical: nil, current_user: nil)
+    rows = list_with_counts(status: status, vertical: vertical, current_user: current_user)
     member_map = members_by_project
     overdue_map = overdue_by_project
 
@@ -120,41 +122,70 @@ module ProjectService
         in_progress,
         completed,
         overdue_map.fetch(project.id, 0),
-        member_map.fetch(project.id, [])
+        member_map.fetch(project.id, []),
+        current_user: current_user
       )
     end
   end
 
-  def detail(project_id)
+  def detail(project_id, current_user: nil)
     project = find!(project_id)
+    if current_user && !ProjectAccessScope.can_view_project?(current_user, project)
+      raise ApiErrors::NotFoundError.new("Project with id #{project_id} was not found.")
+    end
+
     counts = counts_for_project(project.id)
     members = members_by_project(project_id: project.id).fetch(project.id, [])
     overdue = overdue_by_project(project_id: project.id).fetch(project.id, 0)
-    tasks = TaskService.query_tasks(project_id: project.id, sort_by: "priority", order: "desc")
+    tasks = TaskService.query_tasks(project_id: project.id, sort_by: "priority", order: "desc", current_user: current_user)
 
     ProjectSerializer.render_detail(
       project,
       counts: build_counts(counts[:total], counts[:todo], counts[:in_progress], counts[:completed], overdue),
       members: members,
       health: compute_health(project.status, counts[:total], overdue, members.length),
-      tasks: tasks.map { |t| TaskSerializer.render(t) }
+      tasks: tasks.map { |t| TaskSerializer.render(t) },
+      current_user: current_user
     )
   end
 
-  def create(attrs)
-    project = Project.create!(attrs)
+  def create(attrs, member_ids: [], current_user: nil)
+    if attrs[:owner_id] && !Employee.exists?(id: attrs[:owner_id])
+      raise ApiErrors::NotFoundError.new("Employee with id #{attrs[:owner_id]} was not found.")
+    end
+
+    project = nil
+    ActiveRecord::Base.transaction do
+      project = Project.create!(attrs)
+      initial_ids = member_ids.dup
+      initial_ids.each do |emp_id|
+        next unless Employee.exists?(id: emp_id)
+
+        ProjectMember.find_or_create_by!(project_id: project.id, employee_id: emp_id) do |pm|
+          pm.allocation_percent = 50
+        end
+      end
+    end
+
+    project = Project.includes(:owner).find(project.id)
+    members = members_by_project(project_id: project.id).fetch(project.id, [])
     ActivityLogger.log(
       event_type: "project_created",
       entity_type: "project",
       entity_id: project.id,
-      summary: "Created project #{project.name}"
+      summary: "Created #{project.visibility} project #{project.name}"
     )
-    serialize_project(project, 0, 0, 0, 0, 0, [])
+    serialize_project(project, 0, 0, 0, 0, 0, members, current_user: current_user)
   end
 
-  def update(project_id, attrs)
+  def update(project_id, attrs, current_user: nil)
     project = find!(project_id)
+    if attrs.key?(:owner_id) && attrs[:owner_id] && !Employee.exists?(id: attrs[:owner_id])
+      raise ApiErrors::NotFoundError.new("Employee with id #{attrs[:owner_id]} was not found.")
+    end
+
     project.update!(attrs)
+    project.reload
     counts = counts_for_project(project.id)
     members = members_by_project(project_id: project.id).fetch(project.id, [])
     overdue = overdue_by_project(project_id: project.id).fetch(project.id, 0)
@@ -167,6 +198,14 @@ module ProjectService
         summary: "Marked #{project.name} as #{project.status}"
       )
     end
+    if attrs.key?(:visibility)
+      ActivityLogger.log(
+        event_type: "project_visibility",
+        entity_type: "project",
+        entity_id: project.id,
+        summary: "Changed #{project.name} visibility to #{project.visibility}"
+      )
+    end
 
     serialize_project(
       project,
@@ -175,7 +214,8 @@ module ProjectService
       counts[:in_progress],
       counts[:completed],
       overdue,
-      members
+      members,
+      current_user: current_user
     )
   end
 
