@@ -15,6 +15,7 @@ import type {
   TaskPriority,
   TaskQueryParams,
   TaskStatus,
+  TaskType,
   UserRole,
   Vertical,
 } from '../types';
@@ -148,6 +149,16 @@ export const api = {
       }>,
     ) => request<Project>(`/projects/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
     remove: (id: number) => request<void>(`/projects/${id}`, { method: 'DELETE' }),
+    reopen: (id: number, reason?: string) =>
+      request<ProjectDetail>(`/projects/${id}/reopen`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: reason || null }),
+      }),
+    reallocateAlumni: (id: number, employee_ids?: number[]) =>
+      request<ProjectDetail & { restored_count: number }>(`/projects/${id}/members/reallocate-alumni`, {
+        method: 'POST',
+        body: JSON.stringify(employee_ids ? { employee_ids } : {}),
+      }),
     addMember: (projectId: number, employee_id: number, allocation_percent = 50) =>
       request<ProjectMemberChip>(`/projects/${projectId}/members`, {
         method: 'POST',
@@ -174,6 +185,7 @@ export const api = {
       description?: string | null;
       status?: TaskStatus;
       priority?: TaskPriority;
+      task_type?: TaskType;
       due_date?: string | null;
     }) => request<Task>('/tasks', { method: 'POST', body: JSON.stringify(payload) }),
     update: (
@@ -185,6 +197,7 @@ export const api = {
         description: string | null;
         status: TaskStatus;
         priority: TaskPriority;
+        task_type: TaskType;
         due_date: string | null;
       }>,
     ) => request<Task>(`/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),

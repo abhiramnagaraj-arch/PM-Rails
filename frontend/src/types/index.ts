@@ -1,9 +1,11 @@
 export type ProjectStatus = 'active' | 'archived';
+export type ProjectDeliveryStatus = 'initiated' | 'in_progress' | 'completed';
 export type ProjectVisibility = 'public' | 'private';
 export type ProjectHealth = 'on_track' | 'at_risk' | 'empty';
 export type UserRole = 'super_admin' | 'admin' | 'member';
 export type TaskStatus = 'todo' | 'in_progress' | 'completed';
 export type TaskPriority = 'low' | 'medium' | 'high';
+export type TaskType = 'standard' | 'enhancement' | 'escalation';
 export type WorkloadHealth = 'available' | 'balanced' | 'overloaded';
 export type Vertical = 'product' | 'infrastructure' | 'automation' | 'cloud_native' | 'leadership';
 
@@ -72,23 +74,52 @@ export interface ProjectMemberChip {
   allocation_percent: number;
 }
 
+export interface ReleasedMemberChip extends ProjectMemberChip {
+  released_at: string | null;
+  release_reason: string | null;
+}
+
+export interface LoadDelta {
+  employee_id: number;
+  employee_name: string;
+  released_points: number;
+  restored_points: number;
+  before_points: number;
+  after_points: number;
+  new_utilization_percent: number;
+}
+
+export interface ProjectLifecycleResult {
+  delivery_status: ProjectDeliveryStatus;
+  transition: 'in_progress' | 'completed' | null;
+  released_count: number;
+  freed_percent: number;
+}
+
 export interface Project {
   id: number;
   name: string;
   description: string | null;
   vertical: Vertical;
   status: ProjectStatus;
+  delivery_status: ProjectDeliveryStatus;
   visibility: ProjectVisibility;
   owner_id: number | null;
   owner_name: string | null;
   owner_role: string | null;
   can_manage_project?: boolean;
+  can_reopen_project?: boolean;
+  completed_at?: string | null;
+  reopen_count?: number;
+  reopened_at?: string | null;
+  reopened_reason?: string | null;
   health: ProjectHealth;
   due_date: string | null;
   created_at: string;
   updated_at: string;
   counts: ProjectCounts;
   members: ProjectMemberChip[];
+  released_members?: ReleasedMemberChip[];
 }
 
 export interface ActivityLog {
@@ -130,9 +161,14 @@ export interface Task {
   description: string | null;
   status: TaskStatus;
   priority: TaskPriority;
+  task_type: TaskType;
+  completed_at?: string | null;
+  completed_load_points?: number | null;
   due_date: string | null;
   created_at: string;
   updated_at: string;
+  load_delta?: LoadDelta | null;
+  project_lifecycle?: ProjectLifecycleResult;
 }
 
 export interface ProjectDetail extends Project {

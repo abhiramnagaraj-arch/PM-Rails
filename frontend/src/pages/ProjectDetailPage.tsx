@@ -13,6 +13,7 @@ import { api, ApiError } from '../api/client';
 import { useToast } from '../context/ToastContext';
 import { VERTICAL_META, getDueChip } from '../utils/format';
 import { Avatar, AvatarStack, ProjectHealthBadge, ProjectProgressBar, VerticalBadge, VisibilityBadge } from '../components/Badges';
+import { DeliveryStatusBadge, LifecycleRibbon } from '../components/project/LifecycleRibbon';
 import { CrewStrip } from '../components/CrewStrip';
 import { MemberDrawer } from '../components/MemberDrawer';
 import { TaskBoardView, TaskListView } from '../components/TaskViews';
@@ -158,7 +159,30 @@ export function ProjectDetailPage({
       },
     });
     try {
-      await api.tasks.update(task.id, patch);
+      const updated = await api.tasks.update(task.id, patch);
+      if (updated.load_delta?.released_points) {
+        const d = updated.load_delta;
+        showToast(
+          `−${d.released_points} pt${d.released_points === 1 ? '' : 's'} freed for ${d.employee_name} (${d.before_points} → ${d.after_points} pts)`,
+          'success',
+        );
+      } else if (updated.load_delta?.restored_points) {
+        const d = updated.load_delta;
+        showToast(
+          `+${d.restored_points} pt${d.restored_points === 1 ? '' : 's'} added back to ${d.employee_name} (${d.before_points} → ${d.after_points} pts)`,
+          'info',
+        );
+      }
+      if (updated.project_lifecycle?.transition === 'completed') {
+        const lc = updated.project_lifecycle;
+        showToast(
+          lc.released_count > 0
+            ? `Project completed! Released ${lc.released_count} member${lc.released_count === 1 ? '' : 's'} (${lc.freed_percent}% freed)`
+            : 'All tasks completed — project marked Done!',
+          'success',
+        );
+      }
+      await load();
       onWorkspaceChange();
     } catch (err) {
       setProject(prev);
@@ -269,6 +293,7 @@ export function ProjectDetailPage({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <VerticalBadge vertical={project.vertical} />
+              <DeliveryStatusBadge status={project.delivery_status} />
               <ProjectHealthBadge health={project.health} />
               <VisibilityBadge visibility={project.visibility} />
               {project.owner_name && (
@@ -340,6 +365,30 @@ export function ProjectDetailPage({
         <div className="mt-5">
           <ProjectProgressBar counts={project.counts} height="h-1.5" />
         </div>
+
+        <LifecycleRibbon
+          project={project}
+          onReopen={async (reason) => {
+            try {
+              await api.projects.reopen(project.id, reason);
+              showToast('Project reopened — you can now reassign the team', 'info');
+              await load();
+              onWorkspaceChange();
+            } catch (err) {
+              showToast(err instanceof ApiError ? err.message : 'Could not reopen project', 'error');
+            }
+          }}
+          onReallocateAlumni={async () => {
+            try {
+              const res = await api.projects.reallocateAlumni(project.id);
+              showToast(`Re-assigned ${res.restored_count} previous team member${res.restored_count === 1 ? '' : 's'}`, 'success');
+              await load();
+              onWorkspaceChange();
+            } catch (err) {
+              showToast(err instanceof ApiError ? err.message : 'Could not reassign crew', 'error');
+            }
+          }}
+        />
       </section>
 
       {/* Clean View Switcher: Board | List | Team (N) */}
@@ -515,6 +564,51 @@ export function ProjectDetailPage({
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {(project.released_members?.length ?? 0) > 0 && (
+            <div className="mt-6 border-t border-[#ECEAE4] pt-5 dark:border-[#242429]">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[#8A8780]">
+                  Released / Past Delivery Team ({project.released_members!.length})
+                </p>
+                {canManageProject && project.delivery_status !== 'completed' && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await api.projects.reallocateAlumni(project.id);
+                      showToast(`Restored ${res.restored_count} member(s)`, 'success');
+                      await load();
+                      onWorkspaceChange();
+                    }}
+                    className="text-xs font-semibold text-teal-600 hover:underline dark:text-teal-400"
+                  >
+                    Re-assign all
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {project.released_members!.map((m) => (
+                  <div
+                    key={m.id}
+                    className="flex items-center gap-2 rounded-full border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                  >
+                    <Avatar name={m.name} size="xs" />
+                    <span className="font-medium">{m.name}</span>
+                    <span className="text-[10px] text-slate-400">was {m.allocation_percent}%</span>
+                    {canManageProject && project.delivery_status !== 'completed' && (
+                      <button
+                        type="button"
+                        onClick={() => handleAddMember(m.id)}
+                        className="ml-1 font-semibold text-teal-600 hover:text-teal-700 dark:text-teal-400"
+                      >
+                        + Restore
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </section>

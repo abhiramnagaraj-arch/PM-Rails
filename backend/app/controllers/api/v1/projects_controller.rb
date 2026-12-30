@@ -104,6 +104,36 @@ module Api
         head :no_content
       end
 
+      def reopen
+        project_id = parse_id_param!(:id)
+        project = find_accessible_project!(project_id)
+        authorize! :reopen, project
+
+        body = json_body
+        reason = optional_string(body, "reason", max: 280)
+        ProjectLifecycleService.reopen!(project, actor: current_user, reason: reason)
+
+        render json: ProjectService.detail(project_id, current_user: current_user)
+      end
+
+      def reallocate_alumni
+        project_id = parse_id_param!(:project_id)
+        project = find_accessible_project!(project_id)
+        authorize! :manage_members, project
+
+        body = json_body
+        employee_ids = nil
+        if body.key?("employee_ids") && !body["employee_ids"].nil?
+          unless body["employee_ids"].is_a?(Array) && body["employee_ids"].all? { |id| id.is_a?(Integer) && id >= 1 }
+            raise validation_error!("employee_ids", "must be an array of positive integers")
+          end
+          employee_ids = body["employee_ids"].uniq
+        end
+
+        result = ProjectLifecycleService.reallocate_alumni!(project, employee_ids: employee_ids, actor_name: current_user.name)
+        render json: ProjectService.detail(project_id, current_user: current_user).merge(restored_count: result[:restored_count])
+      end
+
       private
 
       def find_accessible_project!(project_id)

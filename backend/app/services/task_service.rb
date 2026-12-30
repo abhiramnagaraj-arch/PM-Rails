@@ -115,22 +115,43 @@ module TaskService
     end
   end
 
-  def create(attrs, actor_name:)
+  def create(attrs, actor: nil, actor_name: nil)
     validate_references!(project_id: attrs[:project_id], assignee_id: attrs[:assignee_id])
+    who = actor ? actor.name : actor_name.to_s
+    project = Project.find(attrs[:project_id])
+
+    if attrs[:status] == "completed"
+      attrs = attrs.merge(
+        completed_at: Time.current,
+        completed_load_points: ProjectLifecycleService.weight_for(attrs[:priority] || "medium")
+      )
+    end
+
+    if project.completed? && actor && %w[enhancement escalation].include?(attrs[:task_type].to_s)
+      ProjectLifecycleService.reopen!(
+        project,
+        actor: actor,
+        reason: "#{attrs[:task_type].to_s.capitalize} task: #{attrs[:title]}"
+      )
+    end
+
     task = Task.create!(attrs)
     ActivityLogger.log(
       event_type: "task_created",
       entity_type: "task",
       entity_id: task.id,
-      summary: "#{actor_name} created task '#{task.title}'"
+      summary: "#{who} created #{task.task_type == 'standard' ? '' : task.task_type + ' '}task '#{task.title}'".squeeze(" ")
     )
-    TaskSerializer.render(find_detailed!(task.id))
+    lifecycle = ProjectLifecycleService.sync_after_task_change!(project.reload, actor_name: who)
+    TaskSerializer.render(find_detailed!(task.id)).merge(project_lifecycle: lifecycle)
   end
 
-  def update(task_id, attrs, actor_name:)
+  def update(task_id, attrs, actor: nil, actor_name: nil)
     task = Task.find_by(id: task_id)
     raise ApiErrors::NotFoundError.new("Task with id #{task_id} was not found.") unless task
 
+    who = actor ? actor.name : actor_name.to_s
+    project = task.project
     old_status = task.status
     old_priority = task.priority
     old_assignee_id = task.assignee_id
@@ -140,6 +161,29 @@ module TaskService
     validate_references!(project_id: attrs[:project_id]) if attrs.key?(:project_id) && attrs[:project_id]
     validate_references!(assignee_id: attrs[:assignee_id]) if attrs.key?(:assignee_id) && attrs[:assignee_id]
 
+    new_status = attrs.key?(:status) ? attrs[:status] : old_status
+    new_priority = attrs.key?(:priority) ? attrs[:priority] : old_priority
+
+    # Reopening a completed task on a completed project revokes the project (Owner / Super Admin only)
+    if project.completed? && old_status == "completed" && new_status != "completed"
+      if actor && !ProjectAccessScope.can_manage_project?(actor, project)
+        raise ApiErrors::ForbiddenError.new("Only the Project Owner or Super Admin can reopen tasks on a completed project.")
+      end
+      if actor
+        ProjectLifecycleService.reopen!(
+          project,
+          actor: actor,
+          reason: "Reopened task '#{task.title}'"
+        )
+      end
+    end
+
+    if old_status != "completed" && new_status == "completed"
+      attrs = attrs.merge(completed_at: Time.current, completed_load_points: ProjectLifecycleService.weight_for(new_priority))
+    elsif old_status == "completed" && new_status != "completed"
+      attrs = attrs.merge(completed_at: nil, completed_load_points: nil)
+    end
+
     task.update!(attrs)
 
     if attrs.key?(:status) && attrs[:status] != old_status
@@ -148,7 +192,7 @@ module TaskService
         event_type: "task_status",
         entity_type: "task",
         entity_id: task.id,
-        summary: "#{actor_name} moved '#{task.title}' to #{label}"
+        summary: "#{who} moved '#{task.title}' to #{label}"
       )
     end
     if attrs.key?(:priority) && attrs[:priority] != old_priority
@@ -156,7 +200,7 @@ module TaskService
         event_type: "task_priority",
         entity_type: "task",
         entity_id: task.id,
-        summary: "#{actor_name} changed priority: #{old_priority.capitalize} → #{attrs[:priority].capitalize}"
+        summary: "#{who} changed priority: #{old_priority.capitalize} → #{attrs[:priority].capitalize}"
       )
     end
     if attrs.key?(:assignee_id) && attrs[:assignee_id] != old_assignee_id
@@ -166,7 +210,7 @@ module TaskService
         event_type: "task_assignee",
         entity_type: "task",
         entity_id: task.id,
-        summary: "#{actor_name} reassigned owner to #{target_label}"
+        summary: "#{who} reassigned owner to #{target_label}"
       )
     end
     if attrs.key?(:due_date) && attrs[:due_date] != old_due
@@ -175,7 +219,7 @@ module TaskService
         event_type: "task_due_date",
         entity_type: "task",
         entity_id: task.id,
-        summary: "#{actor_name} updated due date to #{due_label}"
+        summary: "#{who} updated due date to #{due_label}"
       )
     end
     if attrs.key?(:title) && attrs[:title] != old_title
@@ -183,11 +227,25 @@ module TaskService
         event_type: "task_updated",
         entity_type: "task",
         entity_id: task.id,
-        summary: "#{actor_name} renamed task to '#{attrs[:title]}'"
+        summary: "#{who} renamed task to '#{attrs[:title]}'"
       )
     end
 
-    TaskSerializer.render(find_detailed!(task.id))
+    load_delta = if attrs.key?(:status) && attrs[:status] != old_status
+                   ProjectLifecycleService.compute_load_delta(
+                     employee_id: task.assignee_id,
+                     old_status: old_status,
+                     old_priority: old_priority,
+                     new_status: new_status,
+                     new_priority: new_priority
+                   )
+                 end
+
+    lifecycle = ProjectLifecycleService.sync_after_task_change!(task.project.reload, actor_name: who)
+    payload = TaskSerializer.render(find_detailed!(task.id))
+    payload[:load_delta] = load_delta if load_delta
+    payload[:project_lifecycle] = lifecycle
+    payload
   end
 
   def delete(task_id)

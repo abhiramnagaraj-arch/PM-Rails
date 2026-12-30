@@ -6,6 +6,7 @@ import { CORE_VERTICALS, VERTICAL_META, getDueChip } from '../utils/format';
 import { downloadCsv } from '../utils/csv';
 import { useToast } from '../context/ToastContext';
 import { AvatarStack, ProjectHealthBadge, ProjectProgressBar, VisibilityBadge } from '../components/Badges';
+import { DeliveryStatusBadge } from '../components/project/LifecycleRibbon';
 import { ConfirmDialog } from '../components/Modal';
 
 export function ProjectsPage({
@@ -153,6 +154,7 @@ export function ProjectsPage({
                       <span className="font-medium">{vMeta.label}</span>
                       <span className="text-[#D4D1C8] dark:text-[#3F3F46]">·</span>
                       <ProjectHealthBadge health={project.health} />
+                      <DeliveryStatusBadge status={project.delivery_status} />
                       <VisibilityBadge visibility={project.visibility} />
                       {isArchived && (
                         <span className="rounded-md bg-zinc-200 px-2 py-0.5 text-[11px] font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">

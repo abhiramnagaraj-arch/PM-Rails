@@ -43,7 +43,7 @@ module EmployeeService
   end
 
   def allocation_map
-    ProjectMember
+    ProjectMember.active
       .group(:employee_id)
       .pluck(:employee_id, Arel.sql("COUNT(id)"), Arel.sql("COALESCE(SUM(allocation_percent), 0)"))
       .each_with_object({}) do |(emp_id, cnt, pct), memo|
@@ -132,7 +132,7 @@ module EmployeeService
 
     visible_proj_ids = current_user ? ProjectAccessScope.visible_project_ids(current_user) : nil
 
-    alloc_scope = ProjectMember.joins(:project).where(employee_id: employee_id)
+    alloc_scope = ProjectMember.active.joins(:project).where(employee_id: employee_id)
     alloc_scope = alloc_scope.where(project_id: visible_proj_ids) if visible_proj_ids
 
     allocations = alloc_scope
