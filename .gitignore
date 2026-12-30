@@ -4,6 +4,8 @@ backend/log/*
 backend/tmp/*
 !backend/tmp/.keep
 !backend/tmp/pids/.keep
+backend/storage/*
+!backend/storage/.keep
 backend/config/master.key
 backend/coverage/
 *.sqlite3
