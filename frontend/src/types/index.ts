@@ -104,11 +104,17 @@ export interface Project {
   status: ProjectStatus;
   delivery_status: ProjectDeliveryStatus;
   visibility: ProjectVisibility;
+  is_archived?: boolean;
+  archived_at?: string | null;
+  archived_by_user_id?: number | null;
+  archived_by_name?: string | null;
+  archive_reason?: string | null;
   owner_id: number | null;
   owner_name: string | null;
   owner_role: string | null;
   can_manage_project?: boolean;
   can_reopen_project?: boolean;
+  can_archive_project?: boolean;
   completed_at?: string | null;
   reopen_count?: number;
   reopened_at?: string | null;

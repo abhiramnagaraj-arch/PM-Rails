@@ -123,7 +123,7 @@ export const api = {
   },
   search: (q: string) => request<GlobalSearchResponse>(`/search${buildQuery({ q })}`),
   projects: {
-    list: (params?: { status?: string; vertical?: string }) =>
+    list: (params?: { status?: string; vertical?: string; archived?: 'true' | 'false' | 'all' }) =>
       request<Project[]>(`/projects${buildQuery(params || {})}`),
     get: (id: number) => request<ProjectDetail>(`/projects/${id}`),
     create: (payload: {
@@ -149,6 +149,13 @@ export const api = {
       }>,
     ) => request<Project>(`/projects/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
     remove: (id: number) => request<void>(`/projects/${id}`, { method: 'DELETE' }),
+    archive: (id: number, reason?: string) =>
+      request<ProjectDetail>(`/projects/${id}/archive`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: reason || null }),
+      }),
+    restore: (id: number) =>
+      request<ProjectDetail>(`/projects/${id}/restore`, { method: 'POST' }),
     reopen: (id: number, reason?: string) =>
       request<ProjectDetail>(`/projects/${id}/reopen`, {
         method: 'POST',

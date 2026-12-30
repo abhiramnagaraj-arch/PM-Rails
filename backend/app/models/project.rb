@@ -5,11 +5,15 @@ class Project < ApplicationRecord
 
   belongs_to :owner, class_name: "Employee", optional: true
   belongs_to :reopened_by_user, class_name: "User", optional: true
+  belongs_to :archived_by_user, class_name: "User", optional: true
   has_many :tasks, dependent: :destroy
   has_many :project_members, dependent: :destroy
   has_many :active_project_members, -> { where(released_at: nil) }, class_name: "ProjectMember"
   has_many :released_project_members, -> { where.not(released_at: nil) }, class_name: "ProjectMember"
   has_many :members, through: :active_project_members, source: :employee
+
+  scope :not_archived, -> { where(archived_at: nil) }
+  scope :archived_only, -> { where.not(archived_at: nil) }
 
   before_validation :normalize_fields
 
@@ -19,6 +23,10 @@ class Project < ApplicationRecord
   validates :status, inclusion: { in: STATUSES }
   validates :visibility, inclusion: { in: VISIBILITIES }
   validates :delivery_status, inclusion: { in: DELIVERY_STATUSES }
+
+  def archived?
+    archived_at.present? || status == "archived"
+  end
 
   def completed?
     delivery_status == "completed"

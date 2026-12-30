@@ -31,6 +31,9 @@ module Api
         unless project && ProjectAccessScope.can_view_project?(current_user, project)
           raise ApiErrors::NotFoundError.new("Project with id #{project_id} was not found.")
         end
+        if project.archived?
+          raise ApiErrors::ConflictError.new("Cannot create tasks in an archived project. Restore it first.")
+        end
 
         attrs = {
           project_id: project_id,
@@ -71,6 +74,9 @@ module Api
       def update
         task_id = parse_id_param!(:id)
         existing = find_accessible_task!(task_id)
+        if existing.project.archived?
+          raise ApiErrors::ConflictError.new("This project is archived. Restore it before modifying tasks.")
+        end
         body = json_body
 
         can_full = current_ability.can?(:manage_full, existing)
@@ -100,6 +106,9 @@ module Api
 
       def destroy
         task = find_accessible_task!(parse_id_param!(:id))
+        if task.project.archived?
+          raise ApiErrors::ConflictError.new("This project is archived. Restore it before deleting tasks.")
+        end
         authorize! :manage_full, task
 
         TaskService.delete(task.id)
@@ -108,6 +117,9 @@ module Api
 
       def add_collaborator
         task = find_accessible_task!(parse_id_param!(:task_id))
+        if task.project.archived?
+          raise ApiErrors::ConflictError.new("This project is archived. Restore it before editing collaborators.")
+        end
         authorize! :manage_full, task
 
         body = json_body
@@ -119,6 +131,9 @@ module Api
 
       def remove_collaborator
         task = find_accessible_task!(parse_id_param!(:task_id))
+        if task.project.archived?
+          raise ApiErrors::ConflictError.new("This project is archived. Restore it before editing collaborators.")
+        end
         authorize! :manage_full, task
 
         render json: TaskService.remove_collaborator(
