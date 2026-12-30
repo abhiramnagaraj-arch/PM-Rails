@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { Employee, Project, Task, TaskPriority, TaskStatus } from '../types';
+import type { Employee, Project, Task, TaskPriority, TaskStatus, TaskType } from '../types';
 import { api, ApiError } from '../api/client';
 import { useToast } from '../context/ToastContext';
 import { Modal } from './Modal';
@@ -28,9 +28,12 @@ export function NewTaskModal({
   const [assigneeId, setAssigneeId] = useState('');
   const [status, setStatus] = useState<TaskStatus>('todo');
   const [priority, setPriority] = useState<TaskPriority>('medium');
+  const [taskType, setTaskType] = useState<TaskType>('standard');
   const [dueDate, setDueDate] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const selectedProject = projects.find((p) => String(p.id) === projectId) ?? null;
 
   useEffect(() => {
     if (!open) return;
@@ -40,6 +43,7 @@ export function NewTaskModal({
     setAssigneeId('');
     setStatus(defaultStatus);
     setPriority('medium');
+    setTaskType('standard');
     setDueDate('');
     setError(null);
   }, [open, defaultProjectId, defaultStatus, projects]);
@@ -64,6 +68,7 @@ export function NewTaskModal({
         description: description.trim() || null,
         status,
         priority,
+        task_type: taskType,
         due_date: dueDate || null,
       });
       showToast('Task added', 'success');
@@ -121,12 +126,46 @@ export function NewTaskModal({
           </div>
         </div>
 
+        <div>
+          <label className="mb-1 block text-[11px] font-semibold text-slate-500">Task Type</label>
+          <div className="grid grid-cols-3 gap-2">
+            {([
+              { id: 'standard', label: 'Standard' },
+              { id: 'enhancement', label: 'Enhancement' },
+              { id: 'escalation', label: 'Escalation' },
+            ] as const).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTaskType(item.id)}
+                className={`rounded-lg border px-2 py-1.5 text-xs font-semibold transition ${
+                  taskType === item.id
+                    ? item.id === 'escalation'
+                      ? 'border-rose-500 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                      : item.id === 'enhancement'
+                        ? 'border-sky-500 bg-sky-500/10 text-sky-700 dark:text-sky-300'
+                        : 'border-[#18181B] bg-[#18181B] text-white dark:border-[#F4F4F5] dark:bg-[#F4F4F5] dark:text-[#0C0C0E]'
+                    : 'border-[#E4E3DC] text-slate-500 hover:bg-stone-50 dark:border-[#252B3B] dark:text-slate-400'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          {selectedProject?.delivery_status === 'completed' && (
+            <p className="mt-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+              This project is completed. Only its Owner or Super Admin can reopen it with an Enhancement or Escalation task.
+            </p>
+          )}
+        </div>
+
         <div className="grid grid-cols-3 gap-2.5">
           <div>
             <label className="mb-1 block text-[11px] font-semibold text-slate-500">Status</label>
             <select className="field" value={status} onChange={(e) => setStatus(e.target.value as TaskStatus)}>
               <option value="todo">Todo</option>
               <option value="in_progress">In Progress</option>
+              <option value="review">Review</option>
               <option value="completed">Done</option>
             </select>
           </div>

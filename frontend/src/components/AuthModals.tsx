@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { KeyRound, Search, Shield, UserCheck, UserX } from 'lucide-react';
+import { KeyRound, Lock, Search, Shield, UserCheck, UserX } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -89,6 +89,12 @@ export function ChangePasswordModal({
   );
 }
 
+const ROLE_DISPLAY: Record<UserRole, string> = {
+  super_admin: 'Super Admin',
+  admin: 'Admin',
+  member: 'Member',
+};
+
 export function ManageAccessModal({
   open,
   onClose,
@@ -96,7 +102,7 @@ export function ManageAccessModal({
   open: boolean;
   onClose: () => void;
 }) {
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, isSuperAdmin } = useAuth();
   const { showToast } = useToast();
   const [users, setUsers] = useState<AuthUser[]>([]);
   const [query, setQuery] = useState('');
@@ -120,17 +126,22 @@ export function ManageAccessModal({
   const filtered = users.filter(
     (u) =>
       !query.trim() ||
-      `${u.name} ${u.email} ${u.role} ${u.is_active ? 'active' : 'inactive'}`
+      `${u.name} ${u.email} ${u.role} ${u.employee_role ?? ''} ${u.is_active ? 'active' : 'inactive'}`
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
+
+  const canManageTarget = (target: AuthUser) => {
+    if (isSuperAdmin) return true;
+    return target.role === 'member';
+  };
 
   const handleRoleChange = async (target: AuthUser, nextRole: UserRole) => {
     if (target.role === nextRole) return;
     try {
       const updated = await api.auth.updateRole(target.id, nextRole);
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
-      showToast(`${target.name} → ${nextRole.toUpperCase()}`, 'success');
+      showToast(`${target.name} → ${ROLE_DISPLAY[nextRole]}`, 'success');
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : 'Role update failed', 'error');
     }
@@ -172,11 +183,12 @@ export function ManageAccessModal({
   return (
     <Modal open={open} onClose={onClose} title="Manage Access & Accounts" maxWidth="max-w-2xl">
       <div className="space-y-3">
-        <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-          <Shield className="h-3.5 w-3.5 shrink-0 text-teal-500" />
+        <p className="flex items-start gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+          <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-500" />
           <span>
-            <strong>Admin</strong>, <strong>CEO</strong>, and <strong>PM</strong> manage everything.{' '}
-            <strong>Member</strong> is view-only (+ own tasks & comments). Deactivating blocks login immediately.
+            <strong>Super Admin</strong> (system account) overrides everyone.{' '}
+            <strong>Admin</strong> (CEO &amp; PMs) manages <strong>Member</strong> accounts &amp; projects.
+            Deactivating blocks login immediately.
           </span>
         </p>
 
@@ -196,6 +208,7 @@ export function ManageAccessModal({
           ) : (
             filtered.map((u) => {
               const isSelf = u.id === currentUser?.id;
+              const allowed = canManageTarget(u);
               const isResetOpen = resetUserId === u.id;
               return (
                 <div
@@ -210,6 +223,11 @@ export function ManageAccessModal({
                           <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
                             {u.name}
                           </p>
+                          {u.employee_role && (
+                            <span className="hidden rounded bg-stone-200/70 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-white/10 dark:text-slate-300 sm:inline">
+                              {u.employee_role}
+                            </span>
+                          )}
                           {!u.is_active && (
                             <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300">
                               Inactive
@@ -223,21 +241,28 @@ export function ManageAccessModal({
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      <select
-                        aria-label={`Role for ${u.name}`}
-                        disabled={isSelf}
-                        value={u.role}
-                        onChange={(e) => handleRoleChange(u, e.target.value as UserRole)}
-                        className="field w-auto py-1 text-xs font-bold disabled:opacity-60"
-                      >
-                        <option value="admin">Admin</option>
-                        <option value="ceo">CEO</option>
-                        <option value="pm">PM</option>
-                        <option value="member">Member (View Only)</option>
-                      </select>
+                      {isSuperAdmin ? (
+                        <select
+                          aria-label={`Role for ${u.name}`}
+                          disabled={isSelf}
+                          value={u.role}
+                          onChange={(e) => handleRoleChange(u, e.target.value as UserRole)}
+                          className="field w-auto py-1 text-xs font-bold disabled:opacity-60"
+                        >
+                          <option value="super_admin">Super Admin</option>
+                          <option value="admin">Admin (CEO / PM)</option>
+                          <option value="member">Member</option>
+                        </select>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-black/5 bg-white/70 px-2 py-1 text-[11px] font-bold text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                          {!allowed && <Lock className="h-3 w-3 text-amber-500" />}
+                          {ROLE_DISPLAY[u.role]}
+                        </span>
+                      )}
 
                       <button
                         type="button"
+                        disabled={!allowed}
                         onClick={() => {
                           if (isResetOpen) {
                             setResetUserId(null);
@@ -247,18 +272,24 @@ export function ManageAccessModal({
                             setTempPassword('');
                           }
                         }}
-                        title="Reset password"
+                        title={allowed ? 'Reset password' : 'Only Super Admin can override Admin accounts'}
                         aria-label={`Reset password for ${u.name}`}
-                        className="icon-btn hover:bg-slate-200/70 hover:text-slate-900 dark:hover:bg-white/10 dark:hover:text-white"
+                        className="icon-btn hover:bg-slate-200/70 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-35 dark:hover:bg-white/10 dark:hover:text-white"
                       >
                         <KeyRound className="h-3.5 w-3.5" />
                       </button>
 
                       <button
                         type="button"
-                        disabled={isSelf}
+                        disabled={isSelf || !allowed}
                         onClick={() => handleToggleStatus(u)}
-                        title={u.is_active ? 'Deactivate account' : 'Reactivate account'}
+                        title={
+                          !allowed
+                            ? 'Only Super Admin can override Admin accounts'
+                            : u.is_active
+                              ? 'Deactivate account'
+                              : 'Reactivate account'
+                        }
                         aria-label={u.is_active ? `Deactivate ${u.name}` : `Reactivate ${u.name}`}
                         className={`icon-btn disabled:cursor-not-allowed disabled:opacity-35 ${
                           u.is_active

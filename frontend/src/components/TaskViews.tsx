@@ -20,13 +20,15 @@ import { Avatar, AvatarStack, PriorityPill } from './Badges';
 import { EMPLOYEE_DRAG_MIME } from './CrewStrip';
 
 export const TASK_DRAG_MIME = 'application/x-avancerpi-task';
-const COLUMNS: TaskStatus[] = ['todo', 'in_progress', 'completed'];
+const COLUMNS: TaskStatus[] = ['todo', 'in_progress', 'review', 'completed'];
+const PRIORITY_POINTS: Record<TaskPriority, number> = { high: 3, medium: 2, low: 1 };
 
 export function TaskBoardView({
   tasks,
   canManage = true,
   currentEmployeeId = null,
   onMoveStatus,
+  onMoveCard,
   onAssignEmployee,
   onSelectTask,
   onQuickAdd,
@@ -35,6 +37,7 @@ export function TaskBoardView({
   canManage?: boolean;
   currentEmployeeId?: number | null;
   onMoveStatus: (task: Task, newStatus: TaskStatus) => void;
+  onMoveCard?: (task: Task, newStatus: TaskStatus, boardPosition: number) => void;
   onAssignEmployee: (task: Task, employeeId: number) => void;
   onSelectTask: (task: Task) => void;
   onQuickAdd?: (status: TaskStatus) => void;
@@ -42,27 +45,52 @@ export function TaskBoardView({
   const [draggingTaskId, setDraggingTaskId] = useState<number | null>(null);
   const [hoverCol, setHoverCol] = useState<TaskStatus | null>(null);
   const [hoverCardId, setHoverCardId] = useState<number | null>(null);
+  const [dropBeforeTaskId, setDropBeforeTaskId] = useState<number | null>(null);
 
   const grouped = COLUMNS.reduce<Record<TaskStatus, Task[]>>(
     (acc, status) => {
-      acc[status] = tasks.filter((t) => t.status === status);
+      acc[status] = tasks
+        .filter((t) => t.status === status)
+        .sort((a, b) => (a.board_position ?? 0) - (b.board_position ?? 0));
       return acc;
     },
-    { todo: [], in_progress: [], completed: [] },
+    { todo: [], in_progress: [], review: [], completed: [] },
   );
 
   const nextStatus: Record<TaskStatus, TaskStatus | null> = {
     todo: 'in_progress',
-    in_progress: 'completed',
+    in_progress: 'review',
+    review: 'completed',
     completed: null,
   };
 
+  const canMoveTask = (task: Task) =>
+    canManage ||
+    (currentEmployeeId !== null && task.assignee_id === currentEmployeeId) ||
+    Boolean(task.collaborators?.some((c) => c.id === currentEmployeeId));
+
+  const performDrop = (taskIdStr: string, targetStatus: TaskStatus, targetIndex: number) => {
+    setHoverCol(null);
+    setDropBeforeTaskId(null);
+    const task = tasks.find((t) => t.id === Number(taskIdStr));
+    setDraggingTaskId(null);
+    if (!task || !canMoveTask(task)) return;
+
+    if (onMoveCard) {
+      if (task.status === targetStatus && (task.board_position ?? 0) === targetIndex) return;
+      onMoveCard(task, targetStatus, targetIndex);
+    } else if (task.status !== targetStatus) {
+      onMoveStatus(task, targetStatus);
+    }
+  };
+
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-4">
       {COLUMNS.map((status) => {
         const meta = STATUS_META[status];
         const colTasks = grouped[status];
         const isColOver = hoverCol === status;
+        const colPoints = colTasks.reduce((sum, t) => sum + (PRIORITY_POINTS[t.priority] ?? 1), 0);
 
         return (
           <div
@@ -73,21 +101,14 @@ export function TaskBoardView({
                 setHoverCol(status);
               }
             }}
-            onDragLeave={() => setHoverCol((c) => (c === status ? null : c))}
+            onDragLeave={() => {
+              setHoverCol((c) => (c === status ? null : c));
+              setDropBeforeTaskId(null);
+            }}
             onDrop={(e) => {
-              setHoverCol(null);
               const taskIdStr = e.dataTransfer.getData(TASK_DRAG_MIME);
               if (!taskIdStr) return;
-              const task = tasks.find((t) => t.id === Number(taskIdStr));
-              setDraggingTaskId(null);
-              if (!task) return;
-              const allowed =
-                canManage ||
-                (currentEmployeeId !== null && task.assignee_id === currentEmployeeId) ||
-                Boolean(task.collaborators?.some((c) => c.id === currentEmployeeId));
-              if (allowed && task.status !== status) {
-                onMoveStatus(task, status);
-              }
+              performDrop(taskIdStr, status, colTasks.length);
             }}
             className={`flex min-h-[360px] flex-col rounded-2xl p-3 transition-all duration-150 ${
               isColOver
@@ -104,6 +125,11 @@ export function TaskBoardView({
                 <span className="rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-bold text-slate-700 shadow-sm tabular-nums dark:bg-[#1a2234] dark:text-slate-200">
                   {colTasks.length}
                 </span>
+                {status !== 'completed' && colPoints > 0 && (
+                  <span className="text-[10px] font-semibold text-slate-400 tabular-nums">
+                    {colPoints} pts
+                  </span>
+                )}
               </div>
               {onQuickAdd && (
                 <button
@@ -125,16 +151,14 @@ export function TaskBoardView({
                 </div>
               )}
 
-              {colTasks.map((task) => {
+              {colTasks.map((task, idx) => {
                 const vMeta = VERTICAL_META[task.project_vertical] ?? VERTICAL_META.product;
                 const dueChip = getDueChip(task.due_date, task.status);
                 const next = nextStatus[task.status];
                 const isCardTarget = hoverCardId === task.id;
+                const showInsertLine = dropBeforeTaskId === task.id && draggingTaskId !== task.id;
                 const isDone = task.status === 'completed';
-                const canChangeStatus =
-                  canManage ||
-                  (currentEmployeeId !== null && task.assignee_id === currentEmployeeId) ||
-                  Boolean(task.collaborators?.some((c) => c.id === currentEmployeeId));
+                const canChangeStatus = canMoveTask(task);
 
                 return (
                   <div
@@ -149,16 +173,32 @@ export function TaskBoardView({
                     onDragEnd={() => {
                       setDraggingTaskId(null);
                       setHoverCol(null);
+                      setDropBeforeTaskId(null);
                     }}
                     onDragOver={(e) => {
-                      if (canManage && e.dataTransfer.types.includes(EMPLOYEE_DRAG_MIME)) {
+                      if (e.dataTransfer.types.includes(TASK_DRAG_MIME)) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setHoverCol(status);
+                        setDropBeforeTaskId(task.id);
+                      } else if (canManage && e.dataTransfer.types.includes(EMPLOYEE_DRAG_MIME)) {
                         e.preventDefault();
                         e.stopPropagation();
                         setHoverCardId(task.id);
                       }
                     }}
-                    onDragLeave={() => setHoverCardId((id) => (id === task.id ? null : id))}
+                    onDragLeave={() => {
+                      setHoverCardId((id) => (id === task.id ? null : id));
+                      setDropBeforeTaskId((id) => (id === task.id ? null : id));
+                    }}
                     onDrop={(e) => {
+                      const taskIdStr = e.dataTransfer.getData(TASK_DRAG_MIME);
+                      if (taskIdStr) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        performDrop(taskIdStr, status, idx);
+                        return;
+                      }
                       if (!canManage) return;
                       const empIdStr = e.dataTransfer.getData(EMPLOYEE_DRAG_MIME);
                       if (!empIdStr) return;
@@ -174,7 +214,9 @@ export function TaskBoardView({
                     } ${
                       isCardTarget
                         ? 'scale-[1.02] ring-2 ring-teal-500'
-                        : ''
+                        : showInsertLine
+                          ? 'border-t-2 border-t-teal-500'
+                          : ''
                     }`}
                   >
                     <span className={`absolute bottom-0 left-0 top-0 w-1 ${vMeta.bar}`} />
@@ -195,6 +237,17 @@ export function TaskBoardView({
                         {task.project_name}
                       </Link>
                       <div className="flex shrink-0 items-center gap-1">
+                        {task.task_type && task.task_type !== 'standard' && (
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
+                              task.task_type === 'escalation'
+                                ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                                : 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                            }`}
+                          >
+                            {task.task_type === 'escalation' ? 'Esc' : 'Enh'}
+                          </span>
+                        )}
                         {!canManage && currentEmployeeId !== null && task.assignee_id === currentEmployeeId && (
                           <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
                             Yours
@@ -494,6 +547,7 @@ export function TaskListView({
                       >
                         <option value="todo">Todo</option>
                         <option value="in_progress">In Progress</option>
+                <option value="review">Review</option>
                         <option value="completed">Done</option>
                       </select>
                     </td>
@@ -604,6 +658,7 @@ export function TaskListView({
                 <option value="">Set status...</option>
                 <option value="todo">Todo</option>
                 <option value="in_progress">In Progress</option>
+                <option value="review">Review</option>
                 <option value="completed">Done</option>
               </select>
 

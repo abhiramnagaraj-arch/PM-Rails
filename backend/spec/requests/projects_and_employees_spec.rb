@@ -1,8 +1,11 @@
 require "rails_helper"
 
 RSpec.describe "Projects, Allocations, and Employees", type: :request do
+  let!(:emp_pm) do
+    Employee.create!(name: "Sharadhi VK", email: "pm@avancerpi.local", role: "Project Manager", vertical: "leadership")
+  end
   let!(:pm) do
-    User.create!(email: "pm@avancerpi.local", name: "Sharadhi VK", password: "Avancer@2026", role: "pm")
+    User.create!(email: emp_pm.email, name: emp_pm.name, password: "Avancer@2026", role: "admin", employee: emp_pm)
   end
   let!(:member) do
     User.create!(email: "member@avancerpi.local", name: "Member User", password: "Welcome@2026", role: "member")

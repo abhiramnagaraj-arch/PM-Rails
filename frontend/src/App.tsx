@@ -17,6 +17,7 @@ import {
   X,
   Lock,
   ChevronsUpDown,
+  AlertCircle,
 } from 'lucide-react';
 import type {
   ActivityLog,
@@ -35,6 +36,7 @@ import { VERTICAL_META } from './utils/format';
 import { Avatar } from './components/Badges';
 import { ChangePasswordModal, ManageAccessModal } from './components/AuthModals';
 import { CommandPalette } from './components/CommandPalette';
+import { NotificationBell } from './components/notifications/NotificationBell';
 import { ProjectModal } from './components/ProjectModal';
 import { NewTaskModal } from './components/NewTaskModal';
 import { LoginPage } from './pages/LoginPage';
@@ -45,6 +47,8 @@ import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { TaskDetailPage } from './pages/TaskDetailPage';
 import { TasksPage } from './pages/TasksPage';
 import { TeamPage } from './pages/TeamPage';
+import { IssuesPage } from './pages/IssuesPage';
+import { IssueDetailPage } from './pages/IssueDetailPage';
 
 function WorkspaceShell() {
   const { user, canManage, isAdmin, logout } = useAuth();
@@ -77,7 +81,7 @@ function WorkspaceShell() {
       const [sum, act, projs, emps] = await Promise.all([
         api.dashboard.getSummary(),
         api.activity.list(10),
-        api.projects.list(),
+        api.projects.list({ archived: 'all' }),
         api.employees.list(),
       ]);
       setSummary(sum);
@@ -120,8 +124,13 @@ function WorkspaceShell() {
   };
 
   const handleToggleArchiveProject = async (project: Project, status: ProjectStatus) => {
-    await api.projects.update(project.id, { status });
-    showToast(status === 'archived' ? 'Project archived' : 'Project restored', 'success');
+    if (status === 'archived') {
+      await api.projects.archive(project.id);
+      showToast('Project archived — existing tasks are frozen', 'info');
+    } else {
+      await api.projects.restore(project.id);
+      showToast('Project restored', 'success');
+    }
     bump();
   };
 
@@ -157,6 +166,7 @@ function WorkspaceShell() {
     { to: '/', label: 'Overview', icon: LayoutGrid, end: true },
     { to: '/projects', label: 'Projects', icon: FolderKanban },
     { to: '/board', label: 'All tasks', icon: Kanban },
+    { to: '/issues', label: 'Issues', icon: AlertCircle },
   ];
 
   const orgNav = [
@@ -165,13 +175,12 @@ function WorkspaceShell() {
   ];
 
   const roleLabel: Record<string, string> = {
+    super_admin: 'Super Admin',
     admin: 'Admin',
-    ceo: 'CEO',
-    pm: 'PM',
-    member: 'Viewer',
+    member: 'Member',
   };
 
-  const activeProjects = projects.filter((p) => p.status === 'active');
+  const activeProjects = projects.filter((p) => !p.is_archived && p.status === 'active');
 
   const routeProjectId = (() => {
     const m = location.pathname.match(/^\/projects\/(\d+)/);
@@ -321,8 +330,11 @@ function WorkspaceShell() {
                     }`
                   }
                 >
-                  <span className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex min-w-0 items-center gap-2">
                     <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${vMeta.dot}`} />
+                    {proj.visibility === 'private' && (
+                      <Lock className="h-3 w-3 shrink-0 text-amber-500" />
+                    )}
                     <span className="truncate">{proj.name}</span>
                   </span>
                   <span
@@ -476,16 +488,19 @@ function WorkspaceShell() {
             )}
           </div>
 
-          {canManage && (
-            <button
-              type="button"
-              onClick={() => setTaskModal({ open: true, projectId: routeProjectId ?? undefined })}
-              className="btn-primary py-1.5"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              New task
-            </button>
-          )}
+          <div className="flex items-center gap-2.5">
+            <NotificationBell />
+            {canManage && (
+              <button
+                type="button"
+                onClick={() => setTaskModal({ open: true, projectId: routeProjectId ?? undefined })}
+                className="btn-primary py-1.5"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                New task
+              </button>
+            )}
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-[1240px] flex-1 px-5 py-7 lg:px-10 lg:py-9">
@@ -615,6 +630,14 @@ function WorkspaceShell() {
               }
             />
             <Route
+              path="/issues"
+              element={<IssuesPage projects={projects} employees={employees} />}
+            />
+            <Route
+              path="/projects/:projectId/issues/:id"
+              element={<IssueDetailPage employees={employees} onWorkspaceChange={loadWorkspace} />}
+            />
+            <Route
               path="/team"
               element={
                 <TeamPage
@@ -648,6 +671,7 @@ function WorkspaceShell() {
             open={projectModalOpen}
             onClose={() => setProjectModalOpen(false)}
             project={editingProject}
+            employees={employees}
             onSaved={bump}
           />
           <NewTaskModal

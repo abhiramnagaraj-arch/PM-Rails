@@ -1,8 +1,11 @@
 export type ProjectStatus = 'active' | 'archived';
+export type ProjectDeliveryStatus = 'initiated' | 'in_progress' | 'completed';
+export type ProjectVisibility = 'public' | 'private';
 export type ProjectHealth = 'on_track' | 'at_risk' | 'empty';
-export type UserRole = 'admin' | 'ceo' | 'pm' | 'member';
-export type TaskStatus = 'todo' | 'in_progress' | 'completed';
+export type UserRole = 'super_admin' | 'admin' | 'member';
+export type TaskStatus = 'todo' | 'in_progress' | 'review' | 'completed';
 export type TaskPriority = 'low' | 'medium' | 'high';
+export type TaskType = 'standard' | 'enhancement' | 'escalation';
 export type WorkloadHealth = 'available' | 'balanced' | 'overloaded';
 export type Vertical = 'product' | 'infrastructure' | 'automation' | 'cloud_native' | 'leadership';
 
@@ -12,7 +15,10 @@ export interface AuthUser {
   name: string;
   role: UserRole;
   employee_id: number | null;
+  employee_role?: string | null;
   is_active: boolean;
+  is_super_admin?: boolean;
+  is_admin?: boolean;
   can_manage: boolean;
   created_at: string;
 }
@@ -55,6 +61,7 @@ export interface ProjectCounts {
   total: number;
   todo: number;
   in_progress: number;
+  review?: number;
   completed: number;
   completion_rate: number;
   overdue: number;
@@ -68,18 +75,58 @@ export interface ProjectMemberChip {
   allocation_percent: number;
 }
 
+export interface ReleasedMemberChip extends ProjectMemberChip {
+  released_at: string | null;
+  release_reason: string | null;
+}
+
+export interface LoadDelta {
+  employee_id: number;
+  employee_name: string;
+  released_points: number;
+  restored_points: number;
+  before_points: number;
+  after_points: number;
+  new_utilization_percent: number;
+}
+
+export interface ProjectLifecycleResult {
+  delivery_status: ProjectDeliveryStatus;
+  transition: 'in_progress' | 'completed' | null;
+  released_count: number;
+  freed_percent: number;
+}
+
 export interface Project {
   id: number;
   name: string;
   description: string | null;
   vertical: Vertical;
   status: ProjectStatus;
+  delivery_status: ProjectDeliveryStatus;
+  visibility: ProjectVisibility;
+  is_archived?: boolean;
+  archived_at?: string | null;
+  archived_by_user_id?: number | null;
+  archived_by_name?: string | null;
+  archive_reason?: string | null;
+  owner_id: number | null;
+  owner_name: string | null;
+  owner_role: string | null;
+  can_manage_project?: boolean;
+  can_reopen_project?: boolean;
+  can_archive_project?: boolean;
+  completed_at?: string | null;
+  reopen_count?: number;
+  reopened_at?: string | null;
+  reopened_reason?: string | null;
   health: ProjectHealth;
   due_date: string | null;
   created_at: string;
   updated_at: string;
   counts: ProjectCounts;
   members: ProjectMemberChip[];
+  released_members?: ReleasedMemberChip[];
 }
 
 export interface ActivityLog {
@@ -121,9 +168,15 @@ export interface Task {
   description: string | null;
   status: TaskStatus;
   priority: TaskPriority;
+  task_type: TaskType;
+  board_position?: number;
+  completed_at?: string | null;
+  completed_load_points?: number | null;
   due_date: string | null;
   created_at: string;
   updated_at: string;
+  load_delta?: LoadDelta | null;
+  project_lifecycle?: ProjectLifecycleResult;
 }
 
 export interface ProjectDetail extends Project {
@@ -203,6 +256,74 @@ export interface GlobalSearchResponse {
   projects: SearchResultItem[];
   tasks: SearchResultItem[];
   employees: SearchResultItem[];
+}
+
+export interface AppNotification {
+  id: number;
+  event_type: string;
+  entity_type: string;
+  entity_id: number | null;
+  title: string;
+  message: string;
+  link_path: string | null;
+  actor_name: string | null;
+  is_read: boolean;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface NotificationsResponse {
+  unread_count: number;
+  notifications: AppNotification[];
+}
+
+export interface AttachmentItem {
+  id: number;
+  project_id: number | null;
+  task_id: number | null;
+  original_filename: string;
+  content_type: string;
+  byte_size: number;
+  is_image: boolean;
+  uploaded_by_user_id: number | null;
+  uploader_name: string;
+  download_url: string;
+  preview_url: string | null;
+  created_at: string;
+}
+
+export type IssueSeverity = 'critical' | 'high' | 'medium' | 'low';
+export type IssueStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
+
+export interface Issue {
+  id: number;
+  project_id: number;
+  project_name: string;
+  project_vertical: Vertical;
+  task_id: number | null;
+  task_title: string | null;
+  reporter_user_id: number | null;
+  reporter_name: string;
+  assignee_id: number | null;
+  assignee_name: string | null;
+  title: string;
+  description: string | null;
+  severity: IssueSeverity;
+  status: IssueStatus;
+  reopen_count: number;
+  resolved_at: string | null;
+  closed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IssueComment {
+  id: number;
+  issue_id: number;
+  author_user_id: number | null;
+  author_name: string;
+  body: string;
+  created_at: string;
 }
 
 export interface TaskQueryParams {

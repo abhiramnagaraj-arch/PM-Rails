@@ -2,14 +2,15 @@ module Api
   module V1
     class AuthController < ApplicationController
       before_action :authenticate_user!, only: %i[me change_password]
-      before_action :require_admin!, only: %i[list_users update_role reset_password update_status]
+      before_action :require_manager!, only: %i[list_users reset_password update_status]
+      before_action :require_super_admin!, only: %i[update_role]
 
       def login
         body = json_body
         email = require_email(body, "email")
         password = require_string(body, "password", min: 1, max: 128, strip: false)
 
-        user = User.where("LOWER(email) = ?", email).first
+        user = User.includes(:employee).where("LOWER(email) = ?", email).first
         unless user && user.is_active && user.authenticate(password)
           raise ApiErrors::UnauthorizedError.new("Invalid email or password.")
         end
@@ -43,7 +44,8 @@ module Api
       end
 
       def list_users
-        users = User.order(role: :asc, name: :asc)
+        authorize! :read, User
+        users = User.includes(:employee).order(role: :asc, name: :asc)
         render json: users.map { |u| UserSerializer.render(u) }
       end
 
@@ -52,10 +54,12 @@ module Api
         body = json_body
         new_role = require_enum(body, "role", User::ROLES)
 
-        target = User.find_by(id: user_id)
+        target = User.includes(:employee).find_by(id: user_id)
         raise ApiErrors::NotFoundError.new("User with id #{user_id} was not found.") unless target
-        if target.id == current_user.id && new_role != "admin"
-          raise ApiErrors::BadRequestError.new("You cannot remove your own admin role.")
+        authorize! :update_role, target
+
+        if target.id == current_user.id && new_role != "super_admin"
+          raise ApiErrors::BadRequestError.new("You cannot remove your own super admin role.")
         end
 
         old_role = target.role
@@ -74,8 +78,11 @@ module Api
         body = json_body
         new_password = require_string(body, "new_password", min: 6, max: 128, strip: false)
 
-        target = User.find_by(id: user_id)
+        target = User.includes(:employee).find_by(id: user_id)
         raise ApiErrors::NotFoundError.new("User with id #{user_id} was not found.") unless target
+        unless current_ability.can?(:reset_password, target)
+          raise ApiErrors::ForbiddenError.new("Only Super Admin can override passwords for Admin or Super Admin accounts.")
+        end
 
         target.update!(password: new_password)
         ActivityLogger.log(
@@ -92,10 +99,13 @@ module Api
         body = json_body
         is_active = require_bool(body, "is_active")
 
-        target = User.find_by(id: user_id)
+        target = User.includes(:employee).find_by(id: user_id)
         raise ApiErrors::NotFoundError.new("User with id #{user_id} was not found.") unless target
+        unless current_ability.can?(:update_status, target)
+          raise ApiErrors::ForbiddenError.new("Only Super Admin can activate or deactivate Admin or Super Admin accounts.")
+        end
         if target.id == current_user.id && !is_active
-          raise ApiErrors::BadRequestError.new("You cannot deactivate your own admin account.")
+          raise ApiErrors::BadRequestError.new("You cannot deactivate your own super admin account.")
         end
 
         target.update!(is_active: is_active)

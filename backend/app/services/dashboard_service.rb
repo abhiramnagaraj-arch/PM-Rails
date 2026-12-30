@@ -3,14 +3,16 @@ module DashboardService
 
   module_function
 
-  def summary
-    projects_with_counts = ProjectService.list_with_counts
+  def summary(current_user: nil)
+    projects_with_counts = ProjectService.list_with_counts(current_user: current_user)
     workload_rows = EmployeeService.workload_rows
 
-    counts_row = Task.pluck(
+    task_scope = current_user ? ProjectAccessScope.visible_tasks(current_user) : Task.all
+    counts_row = task_scope.pluck(
       Arel.sql("COUNT(id)"),
       Arel.sql("COALESCE(SUM(CASE WHEN status = 'todo' THEN 1 ELSE 0 END), 0)"),
-      Arel.sql("COALESCE(SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END), 0)"),
+      Arel.sql("COALESCE(SUM(CASE WHEN status IN ('in_progress', 'review') THEN 1 ELSE 0 END), 0)"),
+      Arel.sql("COALESCE(SUM(CASE WHEN status = 'review' THEN 1 ELSE 0 END), 0)"),
       Arel.sql("COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0)"),
       Arel.sql("COALESCE(SUM(CASE WHEN assignee_id IS NULL THEN 1 ELSE 0 END), 0)")
     ).first
@@ -18,8 +20,9 @@ module DashboardService
     total_tasks = counts_row[0].to_i
     pending_tasks = counts_row[1].to_i
     in_progress_tasks = counts_row[2].to_i
-    completed_tasks = counts_row[3].to_i
-    unassigned_count = counts_row[4].to_i
+    review_tasks = counts_row[3].to_i
+    completed_tasks = counts_row[4].to_i
+    unassigned_count = counts_row[5].to_i
     completion_rate = total_tasks > 0 ? ((completed_tasks.to_f / total_tasks) * 100).round : 0
 
     kpis = {
@@ -30,6 +33,7 @@ module DashboardService
       completed_tasks: completed_tasks,
       pending_tasks: pending_tasks,
       in_progress_tasks: in_progress_tasks,
+      review_tasks: review_tasks,
       unassigned_tasks: unassigned_count,
       completion_rate: completion_rate
     }
@@ -47,14 +51,14 @@ module DashboardService
       }
     end
 
-    projects_with_counts.each do |proj, total, todo, in_progress, completed|
+    projects_with_counts.each do |proj, total, todo, in_progress, completed, review|
       bucket = buckets[proj.vertical]
       next unless bucket
 
       bucket[:project_count] += 1
       bucket[:total_count] += total
       bucket[:todo_count] += todo
-      bucket[:in_progress_count] += in_progress
+      bucket[:in_progress_count] += in_progress + review.to_i
       bucket[:completed_count] += completed
     end
 
@@ -92,13 +96,15 @@ module DashboardService
       priority: "high",
       sort_by: "due_date",
       order: "asc",
-      limit: 5
+      limit: 5,
+      current_user: current_user
     )
     unassigned_tasks = TaskService.query_tasks(
       assignee_id: "unassigned",
       sort_by: "priority",
       order: "desc",
-      limit: 5
+      limit: 5,
+      current_user: current_user
     )
     empty_projects = projects_with_counts
       .select { |_proj, total, *| total == 0 }
@@ -116,18 +122,43 @@ module DashboardService
     }
   end
 
-  def search(query)
+  def activity(current_user:, limit: 12)
+    logs = ActivityLog.order(created_at: :desc, id: :desc).limit(limit * 3).to_a
+    return logs.first(limit).map { |l| ActivityLogSerializer.render(l) } if current_user.super_admin?
+
+    visible_proj_ids = ProjectAccessScope.visible_project_ids(current_user).to_set
+    task_ids = logs.select { |l| l.entity_type == "task" && l.entity_id }.map(&:entity_id)
+    visible_task_ids = Task.where(id: task_ids, project_id: visible_proj_ids.to_a).pluck(:id).to_set
+
+    filtered = logs.select do |log|
+      case log.entity_type
+      when "project"
+        log.entity_id.nil? || visible_proj_ids.include?(log.entity_id)
+      when "task"
+        log.entity_id.nil? || visible_task_ids.include?(log.entity_id)
+      when "user"
+        current_user.can_manage
+      else
+        true
+      end
+    end
+
+    filtered.first(limit).map { |l| ActivityLogSerializer.render(l) }
+  end
+
+  def search(query, current_user: nil)
     cleaned = query.to_s.strip
     return { query: "", projects: [], tasks: [], employees: [] } if cleaned.empty?
 
     pattern = "%#{ActiveRecord::Base.sanitize_sql_like(cleaned)}%"
 
-    projects = Project
+    proj_scope = current_user ? ProjectAccessScope.visible_projects(current_user) : Project.all
+    projects = proj_scope
       .where("name ILIKE ? OR description ILIKE ?", pattern, pattern)
       .order(updated_at: :desc, id: :desc)
       .limit(5)
 
-    tasks = TaskService.query_tasks(q: cleaned, sort_by: "priority", order: "desc", limit: 6)
+    tasks = TaskService.query_tasks(q: cleaned, sort_by: "priority", order: "desc", limit: 6, current_user: current_user)
 
     employees = Employee
       .where("name ILIKE ? OR email ILIKE ? OR role ILIKE ?", pattern, pattern, pattern)

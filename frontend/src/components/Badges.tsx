@@ -1,6 +1,8 @@
+import { Lock, Globe } from 'lucide-react';
 import type {
   ProjectCounts,
   ProjectHealth,
+  ProjectVisibility,
   TaskPriority,
   TaskStatus,
   Vertical,
@@ -127,6 +129,23 @@ export function HealthBadge({ health }: { health: WorkloadHealth }) {
   );
 }
 
+export function VisibilityBadge({ visibility }: { visibility: ProjectVisibility }) {
+  if (visibility === 'private') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-300">
+        <Lock className="h-2.5 w-2.5" />
+        Private
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-100/80 px-2 py-0.5 text-[10px] font-semibold text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
+      <Globe className="h-2.5 w-2.5" />
+      Public
+    </span>
+  );
+}
+
 export function ProjectHealthBadge({ health }: { health: ProjectHealth }) {
   const styles: Record<ProjectHealth, { label: string; cls: string }> = {
     on_track: {
@@ -212,6 +231,12 @@ export function ProjectProgressBar({
         <div
           className="h-full bg-emerald-500 transition-all duration-300"
           style={{ width: `${(counts.completed / counts.total) * 100}%` }}
+        />
+      )}
+      {(counts.review ?? 0) > 0 && (
+        <div
+          className="h-full bg-sky-500 transition-all duration-300"
+          style={{ width: `${((counts.review ?? 0) / counts.total) * 100}%` }}
         />
       )}
       {counts.in_progress > 0 && (

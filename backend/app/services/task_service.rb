@@ -1,5 +1,5 @@
 module TaskService
-  VALID_SORT_FIELDS = %w[created_at priority due_date].freeze
+  VALID_SORT_FIELDS = %w[created_at priority due_date board_position].freeze
   VALID_SORT_ORDERS = %w[asc desc].freeze
   VALID_STATUSES = Task::STATUSES
   VALID_PRIORITIES = Task::PRIORITIES
@@ -20,10 +20,10 @@ module TaskService
   end
 
   def query_tasks(q: nil, project_id: nil, vertical: nil, status: nil, assignee_id: nil,
-                  priority: nil, sort_by: "created_at", order: "desc", limit: nil)
+                  priority: nil, sort_by: "created_at", order: "desc", limit: nil, current_user: nil)
     if status.present? && !VALID_STATUSES.include?(status)
       raise ApiErrors::BadRequestError.new(
-        "Invalid status filter '#{status}'. Expected one of: todo, in_progress, completed."
+        "Invalid status filter '#{status}'. Expected one of: todo, in_progress, review, completed."
       )
     end
     if priority.present? && !VALID_PRIORITIES.include?(priority)
@@ -56,6 +56,9 @@ module TaskService
     end
 
     scope = detailed_scope
+    if current_user && !current_user.super_admin?
+      scope = scope.where(project_id: ProjectAccessScope.visible_projects(current_user).select(:id))
+    end
 
     if q.present? && q.strip.present?
       pattern = "%#{ActiveRecord::Base.sanitize_sql_like(q.strip)}%"
@@ -77,6 +80,8 @@ module TaskService
       case sort_by
       when "priority"
         scope.order(Arel.sql("#{PRIORITY_CASE_SQL} #{dir}, tasks.created_at DESC, tasks.id DESC"))
+      when "board_position"
+        scope.order(Arel.sql("tasks.board_position ASC, tasks.created_at DESC, tasks.id DESC"))
       when "due_date"
         scope.order(
           Arel.sql("CASE WHEN tasks.due_date IS NULL THEN 1 ELSE 0 END ASC, tasks.due_date #{dir}, tasks.id DESC")
@@ -89,8 +94,8 @@ module TaskService
     scope.to_a
   end
 
-  def list(params)
-    query_tasks(**params).map { |t| TaskSerializer.render(t) }
+  def list(params, current_user: nil)
+    query_tasks(**params, current_user: current_user).map { |t| TaskSerializer.render(t) }
   end
 
   def get(task_id)
@@ -112,22 +117,51 @@ module TaskService
     end
   end
 
-  def create(attrs, actor_name:)
+  def create(attrs, actor: nil, actor_name: nil)
     validate_references!(project_id: attrs[:project_id], assignee_id: attrs[:assignee_id])
+    who = actor ? actor.name : actor_name.to_s
+    project = Project.find(attrs[:project_id])
+
+    if attrs[:status] == "completed"
+      attrs = attrs.merge(
+        completed_at: Time.current,
+        completed_load_points: ProjectLifecycleService.weight_for(attrs[:priority] || "medium")
+      )
+    end
+
+    if project.completed? && actor && %w[enhancement escalation].include?(attrs[:task_type].to_s)
+      ProjectLifecycleService.reopen!(
+        project,
+        actor: actor,
+        reason: "#{attrs[:task_type].to_s.capitalize} task: #{attrs[:title]}"
+      )
+    end
+
+    attrs = attrs.merge(
+      board_position: TaskBoardService.next_position_for(
+        project_id: attrs[:project_id],
+        status: attrs[:status] || "todo"
+      )
+    )
+
     task = Task.create!(attrs)
     ActivityLogger.log(
       event_type: "task_created",
       entity_type: "task",
       entity_id: task.id,
-      summary: "#{actor_name} created task '#{task.title}'"
+      summary: "#{who} created #{task.task_type == 'standard' ? '' : task.task_type + ' '}task '#{task.title}'".squeeze(" ")
     )
-    TaskSerializer.render(find_detailed!(task.id))
+    NotificationService.notify_task_assigned!(task: task, actor: actor, reassigned: false) if task.assignee_id.present?
+    lifecycle = ProjectLifecycleService.sync_after_task_change!(project.reload, actor_name: who)
+    TaskSerializer.render(find_detailed!(task.id)).merge(project_lifecycle: lifecycle)
   end
 
-  def update(task_id, attrs, actor_name:)
+  def update(task_id, attrs, actor: nil, actor_name: nil)
     task = Task.find_by(id: task_id)
     raise ApiErrors::NotFoundError.new("Task with id #{task_id} was not found.") unless task
 
+    who = actor ? actor.name : actor_name.to_s
+    project = task.project
     old_status = task.status
     old_priority = task.priority
     old_assignee_id = task.assignee_id
@@ -137,6 +171,29 @@ module TaskService
     validate_references!(project_id: attrs[:project_id]) if attrs.key?(:project_id) && attrs[:project_id]
     validate_references!(assignee_id: attrs[:assignee_id]) if attrs.key?(:assignee_id) && attrs[:assignee_id]
 
+    new_status = attrs.key?(:status) ? attrs[:status] : old_status
+    new_priority = attrs.key?(:priority) ? attrs[:priority] : old_priority
+
+    # Reopening a completed task on a completed project revokes the project (Owner / Super Admin only)
+    if project.completed? && old_status == "completed" && new_status != "completed"
+      if actor && !ProjectAccessScope.can_manage_project?(actor, project)
+        raise ApiErrors::ForbiddenError.new("Only the Project Owner or Super Admin can reopen tasks on a completed project.")
+      end
+      if actor
+        ProjectLifecycleService.reopen!(
+          project,
+          actor: actor,
+          reason: "Reopened task '#{task.title}'"
+        )
+      end
+    end
+
+    if old_status != "completed" && new_status == "completed"
+      attrs = attrs.merge(completed_at: Time.current, completed_load_points: ProjectLifecycleService.weight_for(new_priority))
+    elsif old_status == "completed" && new_status != "completed"
+      attrs = attrs.merge(completed_at: nil, completed_load_points: nil)
+    end
+
     task.update!(attrs)
 
     if attrs.key?(:status) && attrs[:status] != old_status
@@ -145,15 +202,16 @@ module TaskService
         event_type: "task_status",
         entity_type: "task",
         entity_id: task.id,
-        summary: "#{actor_name} moved '#{task.title}' to #{label}"
+        summary: "#{who} moved '#{task.title}' to #{label}"
       )
+      NotificationService.notify_task_status_changed!(task: task, actor: actor, old_status: old_status, new_status: attrs[:status])
     end
     if attrs.key?(:priority) && attrs[:priority] != old_priority
       ActivityLogger.log(
         event_type: "task_priority",
         entity_type: "task",
         entity_id: task.id,
-        summary: "#{actor_name} changed priority: #{old_priority.capitalize} → #{attrs[:priority].capitalize}"
+        summary: "#{who} changed priority: #{old_priority.capitalize} → #{attrs[:priority].capitalize}"
       )
     end
     if attrs.key?(:assignee_id) && attrs[:assignee_id] != old_assignee_id
@@ -163,8 +221,9 @@ module TaskService
         event_type: "task_assignee",
         entity_type: "task",
         entity_id: task.id,
-        summary: "#{actor_name} reassigned owner to #{target_label}"
+        summary: "#{who} reassigned owner to #{target_label}"
       )
+      NotificationService.notify_task_assigned!(task: task, actor: actor, reassigned: old_assignee_id.present?) if task.assignee_id.present?
     end
     if attrs.key?(:due_date) && attrs[:due_date] != old_due
       due_label = attrs[:due_date] ? attrs[:due_date].iso8601 : "no due date"
@@ -172,7 +231,7 @@ module TaskService
         event_type: "task_due_date",
         entity_type: "task",
         entity_id: task.id,
-        summary: "#{actor_name} updated due date to #{due_label}"
+        summary: "#{who} updated due date to #{due_label}"
       )
     end
     if attrs.key?(:title) && attrs[:title] != old_title
@@ -180,11 +239,25 @@ module TaskService
         event_type: "task_updated",
         entity_type: "task",
         entity_id: task.id,
-        summary: "#{actor_name} renamed task to '#{attrs[:title]}'"
+        summary: "#{who} renamed task to '#{attrs[:title]}'"
       )
     end
 
-    TaskSerializer.render(find_detailed!(task.id))
+    load_delta = if attrs.key?(:status) && attrs[:status] != old_status
+                   ProjectLifecycleService.compute_load_delta(
+                     employee_id: task.assignee_id,
+                     old_status: old_status,
+                     old_priority: old_priority,
+                     new_status: new_status,
+                     new_priority: new_priority
+                   )
+                 end
+
+    lifecycle = ProjectLifecycleService.sync_after_task_change!(task.project.reload, actor_name: who)
+    payload = TaskSerializer.render(find_detailed!(task.id))
+    payload[:load_delta] = load_delta if load_delta
+    payload[:project_lifecycle] = lifecycle
+    payload
   end
 
   def delete(task_id)
@@ -258,6 +331,15 @@ module TaskService
       entity_type: "task",
       entity_id: task.id,
       summary: "#{user.name} commented on '#{task.title}'"
+    )
+    NotificationService.notify_comment_mentions!(
+      body: body,
+      actor: user,
+      entity_type: "task",
+      entity_id: task.id,
+      entity_title: task.title,
+      project: task.project,
+      link_path: "/projects/#{task.project_id}/tasks/#{task.id}"
     )
     TaskCommentSerializer.render(comment)
   end

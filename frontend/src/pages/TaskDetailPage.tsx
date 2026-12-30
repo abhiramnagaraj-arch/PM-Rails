@@ -8,6 +8,7 @@ import { useToast } from '../context/ToastContext';
 import { PRIORITY_META, STATUS_META, VERTICAL_META, formatRelativeTime, getDueChip } from '../utils/format';
 import { Avatar, VerticalBadge } from '../components/Badges';
 import { MemberDrawer } from '../components/MemberDrawer';
+import { AttachmentSection } from '../components/attachments/AttachmentSection';
 import { ConfirmDialog } from '../components/Modal';
 
 const WEIGHT: Record<TaskPriority, number> = { low: 1, medium: 2, high: 3 };
@@ -324,6 +325,7 @@ export function TaskDetailPage({
               >
                 <option value="todo">Todo</option>
                 <option value="in_progress">In Progress</option>
+            <option value="review">Review</option>
                 <option value="completed">Done</option>
               </select>
             ) : (
@@ -487,6 +489,14 @@ export function TaskDetailPage({
           })}
         </div>
       </section>
+
+      {/* Attachments */}
+      <AttachmentSection
+        scope="task"
+        entityId={task.id}
+        canUpload={canManage || canChangeStatus}
+        canManageAll={canManage}
+      />
 
       {/* Updates & Per-Task History */}
       <section className="tile p-6 sm:p-7">
