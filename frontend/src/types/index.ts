@@ -1,6 +1,7 @@
 export type ProjectStatus = 'active' | 'archived';
+export type ProjectVisibility = 'public' | 'private';
 export type ProjectHealth = 'on_track' | 'at_risk' | 'empty';
-export type UserRole = 'admin' | 'ceo' | 'pm' | 'member';
+export type UserRole = 'super_admin' | 'admin' | 'member';
 export type TaskStatus = 'todo' | 'in_progress' | 'completed';
 export type TaskPriority = 'low' | 'medium' | 'high';
 export type WorkloadHealth = 'available' | 'balanced' | 'overloaded';
@@ -12,7 +13,10 @@ export interface AuthUser {
   name: string;
   role: UserRole;
   employee_id: number | null;
+  employee_role?: string | null;
   is_active: boolean;
+  is_super_admin?: boolean;
+  is_admin?: boolean;
   can_manage: boolean;
   created_at: string;
 }
@@ -74,6 +78,11 @@ export interface Project {
   description: string | null;
   vertical: Vertical;
   status: ProjectStatus;
+  visibility: ProjectVisibility;
+  owner_id: number | null;
+  owner_name: string | null;
+  owner_role: string | null;
+  can_manage_project?: boolean;
   health: ProjectHealth;
   due_date: string | null;
   created_at: string;

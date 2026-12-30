@@ -13,6 +13,7 @@ interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   canManage: boolean;
+  isSuperAdmin: boolean;
   isAdmin: boolean;
   login: (email: string, password: string) => Promise<AuthUser>;
   logout: () => void;
@@ -63,7 +64,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         loading,
         canManage: Boolean(user?.can_manage),
-        isAdmin: user?.role === 'admin',
+        isSuperAdmin: user?.role === 'super_admin',
+        isAdmin: user?.role === 'admin' || user?.role === 'super_admin',
         login,
         logout,
       }}

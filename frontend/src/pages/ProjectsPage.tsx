@@ -5,7 +5,7 @@ import type { Project, ProjectStatus, Vertical } from '../types';
 import { CORE_VERTICALS, VERTICAL_META, getDueChip } from '../utils/format';
 import { downloadCsv } from '../utils/csv';
 import { useToast } from '../context/ToastContext';
-import { AvatarStack, ProjectHealthBadge, ProjectProgressBar } from '../components/Badges';
+import { AvatarStack, ProjectHealthBadge, ProjectProgressBar, VisibilityBadge } from '../components/Badges';
 import { ConfirmDialog } from '../components/Modal';
 
 export function ProjectsPage({
@@ -153,6 +153,7 @@ export function ProjectsPage({
                       <span className="font-medium">{vMeta.label}</span>
                       <span className="text-[#D4D1C8] dark:text-[#3F3F46]">·</span>
                       <ProjectHealthBadge health={project.health} />
+                      <VisibilityBadge visibility={project.visibility} />
                       {isArchived && (
                         <span className="rounded-md bg-zinc-200 px-2 py-0.5 text-[11px] font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
                           Archived
@@ -194,6 +195,11 @@ export function ProjectsPage({
                 <div className="mt-5 flex items-center justify-between border-t border-[#ECEAE4] pt-4 dark:border-[#242429]">
                   <div className="flex items-center gap-3">
                     <AvatarStack members={project.members} max={5} />
+                    {project.owner_name && (
+                      <span className="hidden text-xs text-[#8A8780] dark:text-[#71717A] sm:inline">
+                        Owner: <span className="font-medium text-[#18181B] dark:text-zinc-200">{project.owner_name}</span>
+                      </span>
+                    )}
                     <Link
                       to={`/projects/${project.id}`}
                       className="text-xs font-medium text-[#6B6862] transition hover:text-teal-700 dark:text-[#9A9AA3] dark:hover:text-teal-400"
@@ -201,7 +207,7 @@ export function ProjectsPage({
                       {project.counts.total} task{project.counts.total === 1 ? '' : 's'} →
                     </Link>
                   </div>
-                  {canManage && (
+                  {(project.can_manage_project ?? canManage) && (
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
