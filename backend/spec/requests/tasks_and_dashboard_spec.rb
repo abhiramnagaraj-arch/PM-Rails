@@ -23,7 +23,7 @@ RSpec.describe "Tasks, Dashboard, Search, and Health", type: :request do
   it "returns 200 ok on public health and root endpoints" do
     get "/"
     expect(response).to have_http_status(:ok)
-    expect(json_response["version"]).to eq("2.0.0")
+    expect(json_response["version"]).to eq("3.0.0")
 
     get "/api/v1/health"
     expect(response).to have_http_status(:ok)
