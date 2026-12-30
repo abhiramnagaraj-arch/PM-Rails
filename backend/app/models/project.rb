@@ -1,11 +1,15 @@
 class Project < ApplicationRecord
   STATUSES = %w[active archived].freeze
   VISIBILITIES = %w[public private].freeze
+  DELIVERY_STATUSES = %w[initiated in_progress completed].freeze
 
   belongs_to :owner, class_name: "Employee", optional: true
+  belongs_to :reopened_by_user, class_name: "User", optional: true
   has_many :tasks, dependent: :destroy
   has_many :project_members, dependent: :destroy
-  has_many :members, through: :project_members, source: :employee
+  has_many :active_project_members, -> { where(released_at: nil) }, class_name: "ProjectMember"
+  has_many :released_project_members, -> { where.not(released_at: nil) }, class_name: "ProjectMember"
+  has_many :members, through: :active_project_members, source: :employee
 
   before_validation :normalize_fields
 
@@ -14,6 +18,11 @@ class Project < ApplicationRecord
   validates :vertical, inclusion: { in: Employee::VERTICALS }
   validates :status, inclusion: { in: STATUSES }
   validates :visibility, inclusion: { in: VISIBILITIES }
+  validates :delivery_status, inclusion: { in: DELIVERY_STATUSES }
+
+  def completed?
+    delivery_status == "completed"
+  end
 
   def public_project?
     visibility == "public"
@@ -44,5 +53,6 @@ class Project < ApplicationRecord
     self.vertical = "product" if vertical.nil?
     self.status = "active" if status.nil?
     self.visibility = "public" if visibility.nil?
+    self.delivery_status = "initiated" if delivery_status.nil?
   end
 end

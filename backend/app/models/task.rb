@@ -1,6 +1,7 @@
 class Task < ApplicationRecord
   STATUSES = %w[todo in_progress completed].freeze
   PRIORITIES = %w[low medium high].freeze
+  TASK_TYPES = %w[standard enhancement escalation].freeze
   PRIORITY_WEIGHTS = { "high" => 3, "medium" => 2, "low" => 1 }.freeze
 
   belongs_to :project
@@ -15,6 +16,11 @@ class Task < ApplicationRecord
   validates :description, length: { maximum: 3000 }, allow_nil: true
   validates :status, inclusion: { in: STATUSES }
   validates :priority, inclusion: { in: PRIORITIES }
+  validates :task_type, inclusion: { in: TASK_TYPES }
+
+  def priority_weight
+    PRIORITY_WEIGHTS.fetch(priority, 1)
+  end
 
   private
 
@@ -26,5 +32,6 @@ class Task < ApplicationRecord
     end
     self.status = "todo" if status.nil?
     self.priority = "medium" if priority.nil?
+    self.task_type = "standard" if task_type.nil?
   end
 end

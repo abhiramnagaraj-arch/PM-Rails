@@ -19,7 +19,7 @@ class Ability
       can :read, Project, project_members: { employee_id: emp_id }
 
       # Project Owner permissions (any user explicitly assigned as owner)
-      can %i[update manage_members], Project, owner_id: emp_id
+      can %i[update manage_members reopen], Project, owner_id: emp_id
       can :destroy, Project, owner_id: emp_id if user.admin?
     end
 

@@ -18,7 +18,9 @@ Rails.application.routes.draw do
       get "search", to: "dashboard#search"
 
       resources :projects, only: %i[index show create update destroy] do
+        post "reopen", on: :member
         post "members", to: "projects#add_member"
+        post "members/reallocate-alumni", to: "projects#reallocate_alumni"
         patch "members/:employee_id", to: "projects#update_member"
         delete "members/:employee_id", to: "projects#remove_member"
       end
