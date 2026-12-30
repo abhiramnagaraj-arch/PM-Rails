@@ -7,6 +7,7 @@ class User < ApplicationRecord
 
   belongs_to :employee, optional: true
   has_many :task_comments, foreign_key: :author_user_id, dependent: :nullify
+  has_many :notifications, foreign_key: :recipient_user_id, dependent: :destroy
 
   before_validation :normalize_fields
 

@@ -151,6 +151,7 @@ module TaskService
       entity_id: task.id,
       summary: "#{who} created #{task.task_type == 'standard' ? '' : task.task_type + ' '}task '#{task.title}'".squeeze(" ")
     )
+    NotificationService.notify_task_assigned!(task: task, actor: actor, reassigned: false) if task.assignee_id.present?
     lifecycle = ProjectLifecycleService.sync_after_task_change!(project.reload, actor_name: who)
     TaskSerializer.render(find_detailed!(task.id)).merge(project_lifecycle: lifecycle)
   end
@@ -203,6 +204,7 @@ module TaskService
         entity_id: task.id,
         summary: "#{who} moved '#{task.title}' to #{label}"
       )
+      NotificationService.notify_task_status_changed!(task: task, actor: actor, old_status: old_status, new_status: attrs[:status])
     end
     if attrs.key?(:priority) && attrs[:priority] != old_priority
       ActivityLogger.log(
@@ -221,6 +223,7 @@ module TaskService
         entity_id: task.id,
         summary: "#{who} reassigned owner to #{target_label}"
       )
+      NotificationService.notify_task_assigned!(task: task, actor: actor, reassigned: old_assignee_id.present?) if task.assignee_id.present?
     end
     if attrs.key?(:due_date) && attrs[:due_date] != old_due
       due_label = attrs[:due_date] ? attrs[:due_date].iso8601 : "no due date"
@@ -328,6 +331,15 @@ module TaskService
       entity_type: "task",
       entity_id: task.id,
       summary: "#{user.name} commented on '#{task.title}'"
+    )
+    NotificationService.notify_comment_mentions!(
+      body: body,
+      actor: user,
+      entity_type: "task",
+      entity_id: task.id,
+      entity_title: task.title,
+      project: task.project,
+      link_path: "/projects/#{task.project_id}/tasks/#{task.id}"
     )
     TaskCommentSerializer.render(comment)
   end
