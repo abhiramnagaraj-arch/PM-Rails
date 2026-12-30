@@ -29,6 +29,7 @@ module TaskSerializer
       status: task.status,
       priority: task.priority,
       task_type: task.task_type,
+      board_position: task.board_position,
       completed_at: task.completed_at&.utc&.iso8601,
       completed_load_points: task.completed_load_points,
       due_date: task.due_date&.iso8601,

@@ -47,7 +47,7 @@ module ProjectLifecycleService
     project.with_lock do
       total = project.tasks.count
       incomplete = project.tasks.where.not(status: "completed").count
-      has_active_work = project.tasks.where(status: %w[in_progress completed]).exists?
+      has_active_work = project.tasks.where(status: %w[in_progress review completed]).exists?
 
       if total >= 1 && incomplete == 0
         if project.delivery_status != "completed"

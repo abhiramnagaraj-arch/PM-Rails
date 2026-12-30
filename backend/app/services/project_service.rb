@@ -8,12 +8,13 @@ module ProjectService
     "on_track"
   end
 
-  def build_counts(total, todo, in_progress, completed, overdue = 0)
+  def build_counts(total, todo, in_progress, completed, overdue = 0, review = 0)
     completion_rate = total > 0 ? ((completed.to_f / total) * 100).round : 0
     {
       total: total,
       todo: todo,
       in_progress: in_progress,
+      review: review,
       completed: completed,
       completion_rate: completion_rate,
       overdue: overdue
@@ -45,6 +46,7 @@ module ProjectService
         "COUNT(tasks.id) AS total_count",
         "COALESCE(SUM(CASE WHEN tasks.status = 'todo' THEN 1 ELSE 0 END), 0) AS todo_count",
         "COALESCE(SUM(CASE WHEN tasks.status = 'in_progress' THEN 1 ELSE 0 END), 0) AS in_progress_count",
+        "COALESCE(SUM(CASE WHEN tasks.status = 'review' THEN 1 ELSE 0 END), 0) AS review_count",
         "COALESCE(SUM(CASE WHEN tasks.status = 'completed' THEN 1 ELSE 0 END), 0) AS completed_count"
       )
       .group("projects.id")
@@ -56,7 +58,8 @@ module ProjectService
         proj.read_attribute(:total_count).to_i,
         proj.read_attribute(:todo_count).to_i,
         proj.read_attribute(:in_progress_count).to_i,
-        proj.read_attribute(:completed_count).to_i
+        proj.read_attribute(:completed_count).to_i,
+        proj.read_attribute(:review_count).to_i
       ]
     end
   end
@@ -123,6 +126,7 @@ module ProjectService
       Arel.sql("COUNT(id)"),
       Arel.sql("COALESCE(SUM(CASE WHEN status = 'todo' THEN 1 ELSE 0 END), 0)"),
       Arel.sql("COALESCE(SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END), 0)"),
+      Arel.sql("COALESCE(SUM(CASE WHEN status = 'review' THEN 1 ELSE 0 END), 0)"),
       Arel.sql("COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0)")
     ).first
 
@@ -130,14 +134,15 @@ module ProjectService
       total: row[0].to_i,
       todo: row[1].to_i,
       in_progress: row[2].to_i,
-      completed: row[3].to_i
+      review: row[3].to_i,
+      completed: row[4].to_i
     }
   end
 
-  def serialize_project(project, total, todo, in_progress, completed, overdue, members, current_user: nil)
+  def serialize_project(project, total, todo, in_progress, completed, overdue, members, current_user: nil, review: 0)
     ProjectSerializer.render(
       project,
-      counts: build_counts(total, todo, in_progress, completed, overdue),
+      counts: build_counts(total, todo, in_progress, completed, overdue, review),
       members: members,
       health: compute_health(project.status, total, overdue, members.length),
       current_user: current_user
@@ -149,7 +154,7 @@ module ProjectService
     member_map = members_by_project
     overdue_map = overdue_by_project
 
-    rows.map do |project, total, todo, in_progress, completed|
+    rows.map do |project, total, todo, in_progress, completed, review|
       serialize_project(
         project,
         total,
@@ -158,7 +163,8 @@ module ProjectService
         completed,
         overdue_map.fetch(project.id, 0),
         member_map.fetch(project.id, []),
-        current_user: current_user
+        current_user: current_user,
+        review: review
       )
     end
   end
@@ -173,11 +179,11 @@ module ProjectService
     members = members_by_project(project_id: project.id).fetch(project.id, [])
     released = alumni_by_project(project_id: project.id)
     overdue = overdue_by_project(project_id: project.id).fetch(project.id, 0)
-    tasks = TaskService.query_tasks(project_id: project.id, sort_by: "priority", order: "desc", current_user: current_user)
+    tasks = TaskService.query_tasks(project_id: project.id, sort_by: "board_position", order: "asc", current_user: current_user)
 
     ProjectSerializer.render_detail(
       project,
-      counts: build_counts(counts[:total], counts[:todo], counts[:in_progress], counts[:completed], overdue),
+      counts: build_counts(counts[:total], counts[:todo], counts[:in_progress], counts[:completed], overdue, counts[:review]),
       members: members,
       health: compute_health(project.status, counts[:total], overdue, members.length),
       tasks: tasks.map { |t| TaskSerializer.render(t) },
