@@ -17,6 +17,11 @@ Rails.application.routes.draw do
       get "activity", to: "dashboard#activity"
       get "search", to: "dashboard#search"
 
+      get "notifications", to: "notifications#index"
+      get "notifications/unread-count", to: "notifications#unread_count"
+      patch "notifications/:id/read", to: "notifications#mark_read"
+      post "notifications/read-all", to: "notifications#mark_all_read"
+
       resources :projects, only: %i[index show create update destroy] do
         post "reopen", on: :member
         post "archive", on: :member
