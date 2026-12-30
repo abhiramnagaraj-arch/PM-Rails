@@ -7,6 +7,10 @@ import type {
   Employee,
   EmployeeProfile,
   GlobalSearchResponse,
+  Issue,
+  IssueComment,
+  IssueSeverity,
+  IssueStatus,
   NotificationsResponse,
   Project,
   ProjectDetail,
@@ -182,6 +186,61 @@ export const api = {
       return res.blob();
     },
     remove: (id: number) => request<void>(`/attachments/${id}`, { method: 'DELETE' }),
+  },
+  issues: {
+    list: (params?: {
+      project_id?: number;
+      task_id?: number;
+      severity?: string;
+      status?: string;
+      assignee_id?: string;
+      q?: string;
+    }) => request<Issue[]>(`/issues${buildQuery(params || {})}`),
+    listForProject: (projectId: number) => request<Issue[]>(`/projects/${projectId}/issues`),
+    get: (id: number) => request<Issue>(`/issues/${id}`),
+    create: (
+      projectId: number,
+      payload: {
+        title: string;
+        description?: string | null;
+        task_id?: number | null;
+        assignee_id?: number | null;
+        severity?: IssueSeverity;
+      },
+    ) =>
+      request<Issue>(`/projects/${projectId}/issues`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    update: (
+      id: number,
+      payload: Partial<{
+        title: string;
+        description: string | null;
+        task_id: number | null;
+        assignee_id: number | null;
+        severity: IssueSeverity;
+        status: IssueStatus;
+      }>,
+    ) => request<Issue>(`/issues/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+    reopen: (id: number, reason?: string) =>
+      request<Issue>(`/issues/${id}/reopen`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: reason || null }),
+      }),
+    promoteToTask: (id: number) =>
+      request<{ issue: Issue; task: Task }>(`/issues/${id}/promote-to-task`, { method: 'POST' }),
+    remove: (id: number) => request<void>(`/issues/${id}`, { method: 'DELETE' }),
+    listComments: (id: number) => request<IssueComment[]>(`/issues/${id}/comments`),
+    addComment: (id: number, body: string) =>
+      request<IssueComment>(`/issues/${id}/comments`, {
+        method: 'POST',
+        body: JSON.stringify({ body }),
+      }),
+    deleteComment: (id: number, commentId: number) =>
+      request<void>(`/issues/${id}/comments/${commentId}`, { method: 'DELETE' }),
+    listHistory: (id: number, limit = 50) =>
+      request<ActivityLog[]>(`/issues/${id}/history${buildQuery({ limit })}`),
   },
   projects: {
     list: (params?: { status?: string; vertical?: string; archived?: 'true' | 'false' | 'all' }) =>
