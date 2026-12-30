@@ -258,6 +258,25 @@ export interface GlobalSearchResponse {
   employees: SearchResultItem[];
 }
 
+export interface AppNotification {
+  id: number;
+  event_type: string;
+  entity_type: string;
+  entity_id: number | null;
+  title: string;
+  message: string;
+  link_path: string | null;
+  actor_name: string | null;
+  is_read: boolean;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface NotificationsResponse {
+  unread_count: number;
+  notifications: AppNotification[];
+}
+
 export interface TaskQueryParams {
   q?: string;
   project_id?: number;

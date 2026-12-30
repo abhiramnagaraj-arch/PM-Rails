@@ -1,10 +1,12 @@
 import type {
   ActivityLog,
+  AppNotification,
   AuthUser,
   DashboardSummary,
   Employee,
   EmployeeProfile,
   GlobalSearchResponse,
+  NotificationsResponse,
   Project,
   ProjectDetail,
   ProjectMemberChip,
@@ -120,6 +122,15 @@ export const api = {
   },
   activity: {
     list: (limit = 10) => request<ActivityLog[]>(`/activity${buildQuery({ limit })}`),
+  },
+  notifications: {
+    list: (unread = false, limit = 30) =>
+      request<NotificationsResponse>(`/notifications${buildQuery({ unread: unread ? 'true' : undefined, limit })}`),
+    unreadCount: () => request<{ unread_count: number }>('/notifications/unread-count'),
+    markRead: (id: number) =>
+      request<AppNotification>(`/notifications/${id}/read`, { method: 'PATCH' }),
+    markAllRead: () =>
+      request<{ marked_read: number; unread_count: number }>('/notifications/read-all', { method: 'POST' }),
   },
   search: (q: string) => request<GlobalSearchResponse>(`/search${buildQuery({ q })}`),
   projects: {

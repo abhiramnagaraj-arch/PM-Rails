@@ -35,6 +35,7 @@ import { VERTICAL_META } from './utils/format';
 import { Avatar } from './components/Badges';
 import { ChangePasswordModal, ManageAccessModal } from './components/AuthModals';
 import { CommandPalette } from './components/CommandPalette';
+import { NotificationBell } from './components/notifications/NotificationBell';
 import { ProjectModal } from './components/ProjectModal';
 import { NewTaskModal } from './components/NewTaskModal';
 import { LoginPage } from './pages/LoginPage';
@@ -483,16 +484,19 @@ function WorkspaceShell() {
             )}
           </div>
 
-          {canManage && (
-            <button
-              type="button"
-              onClick={() => setTaskModal({ open: true, projectId: routeProjectId ?? undefined })}
-              className="btn-primary py-1.5"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              New task
-            </button>
-          )}
+          <div className="flex items-center gap-2.5">
+            <NotificationBell />
+            {canManage && (
+              <button
+                type="button"
+                onClick={() => setTaskModal({ open: true, projectId: routeProjectId ?? undefined })}
+                className="btn-primary py-1.5"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                New task
+              </button>
+            )}
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-[1240px] flex-1 px-5 py-7 lg:px-10 lg:py-9">
