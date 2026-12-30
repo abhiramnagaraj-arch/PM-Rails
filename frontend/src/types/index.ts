@@ -292,6 +292,40 @@ export interface AttachmentItem {
   created_at: string;
 }
 
+export type IssueSeverity = 'critical' | 'high' | 'medium' | 'low';
+export type IssueStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
+
+export interface Issue {
+  id: number;
+  project_id: number;
+  project_name: string;
+  project_vertical: Vertical;
+  task_id: number | null;
+  task_title: string | null;
+  reporter_user_id: number | null;
+  reporter_name: string;
+  assignee_id: number | null;
+  assignee_name: string | null;
+  title: string;
+  description: string | null;
+  severity: IssueSeverity;
+  status: IssueStatus;
+  reopen_count: number;
+  resolved_at: string | null;
+  closed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IssueComment {
+  id: number;
+  issue_id: number;
+  author_user_id: number | null;
+  author_name: string;
+  body: string;
+  created_at: string;
+}
+
 export interface TaskQueryParams {
   q?: string;
   project_id?: number;

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Kanban, List, Paperclip, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
+import { ArrowLeft, AlertCircle, Kanban, List, Paperclip, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
 import type {
   Employee,
+  Issue,
   Project,
   ProjectDetail,
   Task,
@@ -16,6 +17,8 @@ import { Avatar, AvatarStack, ProjectHealthBadge, ProjectProgressBar, VerticalBa
 import { DeliveryStatusBadge, LifecycleRibbon } from '../components/project/LifecycleRibbon';
 import { ArchiveBanner } from '../components/project/ArchiveBanner';
 import { AttachmentSection } from '../components/attachments/AttachmentSection';
+import { IssueStatusBadge, SeverityBadge } from '../components/issues/IssueBadges';
+import { IssueModal } from '../components/issues/IssueModal';
 import { CrewStrip } from '../components/CrewStrip';
 import { MemberDrawer } from '../components/MemberDrawer';
 import { TaskBoardView, TaskListView } from '../components/TaskViews';
@@ -75,7 +78,15 @@ export function ProjectDetailPage({
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<'board' | 'list' | 'team' | 'files'>('board');
+  const [view, setView] = useState<'board' | 'list' | 'team' | 'files' | 'issues'>('board');
+  const [projectIssues, setProjectIssues] = useState<Issue[]>([]);
+  const [issueModalOpen, setIssueModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (view === 'issues' && Number.isFinite(projectId)) {
+      api.issues.listForProject(projectId).then(setProjectIssues).catch(() => {});
+    }
+  }, [view, projectId]);
   const [assigneeFilter, setAssigneeFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState<'' | TaskPriority>('');
   const [showDelete, setShowDelete] = useState(false);
@@ -495,9 +506,20 @@ export function ProjectDetailPage({
           >
             <Paperclip className="h-3.5 w-3.5" /> Files
           </button>
+          <button
+            type="button"
+            onClick={() => setView('issues')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium transition ${
+              view === 'issues'
+                ? 'bg-white text-[#18181B] shadow-sm dark:bg-[#2A2A32] dark:text-white'
+                : 'text-[#66635D] hover:text-[#18181B] dark:text-[#9A9AA3]'
+            }`}
+          >
+            <AlertCircle className="h-3.5 w-3.5" /> Issues
+          </button>
         </div>
 
-        {view !== 'team' && view !== 'files' && canAddTask && (
+        {view !== 'team' && view !== 'files' && view !== 'issues' && canAddTask && (
           <form onSubmit={handleQuickAdd} className="tile flex flex-1 items-center gap-2 px-3 py-1.5 sm:max-w-lg">
             <Plus className="h-4 w-4 shrink-0 text-[#8A8780]" />
             <input
@@ -523,7 +545,51 @@ export function ProjectDetailPage({
       </div>
 
       {/* TEAM TAB — Who is working on this project + % allocation + task counts */}
-      {view === 'files' ? (
+      {view === 'issues' ? (
+        <section className="tile p-6">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[#18181B] dark:text-white">
+              Project Issues ({projectIssues.length})
+            </h2>
+            {!isArchived && (canManageProject || isOnProject) && (
+              <button type="button" onClick={() => setIssueModalOpen(true)} className="btn-primary py-1.5 text-xs">
+                <Plus className="h-3.5 w-3.5" /> Raise issue
+              </button>
+            )}
+          </div>
+          {projectIssues.length === 0 ? (
+            <p className="py-8 text-center text-xs text-[#8A8780]">No issues raised for this project yet.</p>
+          ) : (
+            <div className="divide-y divide-[#ECEAE4] dark:divide-[#242429]">
+              {projectIssues.map((iss) => (
+                <Link
+                  key={iss.id}
+                  to={`/projects/${project.id}/issues/${iss.id}`}
+                  className="flex flex-wrap items-center justify-between gap-2 py-3 transition hover:text-teal-700"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <SeverityBadge severity={iss.severity} />
+                    <IssueStatusBadge status={iss.status} />
+                    <span className="text-sm font-medium text-[#18181B] dark:text-white">{iss.title}</span>
+                  </div>
+                  <span className="text-[11px] text-[#8A8780]">
+                    {iss.assignee_name || 'Unassigned'}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+          <IssueModal
+            open={issueModalOpen}
+            onClose={() => setIssueModalOpen(false)}
+            projects={projects}
+            employees={employees}
+            defaultProjectId={project.id}
+            projectTasks={project.tasks}
+            onCreated={(created) => setProjectIssues((prev) => [created, ...prev])}
+          />
+        </section>
+      ) : view === 'files' ? (
         <AttachmentSection
           scope="project"
           entityId={project.id}

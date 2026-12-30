@@ -17,6 +17,7 @@ import {
   X,
   Lock,
   ChevronsUpDown,
+  AlertCircle,
 } from 'lucide-react';
 import type {
   ActivityLog,
@@ -46,6 +47,8 @@ import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { TaskDetailPage } from './pages/TaskDetailPage';
 import { TasksPage } from './pages/TasksPage';
 import { TeamPage } from './pages/TeamPage';
+import { IssuesPage } from './pages/IssuesPage';
+import { IssueDetailPage } from './pages/IssueDetailPage';
 
 function WorkspaceShell() {
   const { user, canManage, isAdmin, logout } = useAuth();
@@ -163,6 +166,7 @@ function WorkspaceShell() {
     { to: '/', label: 'Overview', icon: LayoutGrid, end: true },
     { to: '/projects', label: 'Projects', icon: FolderKanban },
     { to: '/board', label: 'All tasks', icon: Kanban },
+    { to: '/issues', label: 'Issues', icon: AlertCircle },
   ];
 
   const orgNav = [
@@ -624,6 +628,14 @@ function WorkspaceShell() {
                   onWorkspaceChange={loadWorkspace}
                 />
               }
+            />
+            <Route
+              path="/issues"
+              element={<IssuesPage projects={projects} employees={employees} />}
+            />
+            <Route
+              path="/projects/:projectId/issues/:id"
+              element={<IssueDetailPage employees={employees} onWorkspaceChange={loadWorkspace} />}
             />
             <Route
               path="/team"
