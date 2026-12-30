@@ -1,6 +1,7 @@
 import type {
   ActivityLog,
   AppNotification,
+  AttachmentItem,
   AuthUser,
   DashboardSummary,
   Employee,
@@ -133,6 +134,55 @@ export const api = {
       request<{ marked_read: number; unread_count: number }>('/notifications/read-all', { method: 'POST' }),
   },
   search: (q: string) => request<GlobalSearchResponse>(`/search${buildQuery({ q })}`),
+  attachments: {
+    listForProject: (projectId: number) =>
+      request<AttachmentItem[]>(`/projects/${projectId}/attachments`),
+    uploadToProject: async (projectId: number, file: File): Promise<AttachmentItem> => {
+      const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch(`${API_BASE}/projects/${projectId}/attachments`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: fd,
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const errObj = (data as { error?: { message?: string; code?: string } } | null)?.error;
+        throw new ApiError(errObj?.message || `Upload failed (${res.status})`, res.status, errObj?.code);
+      }
+      return data as AttachmentItem;
+    },
+    listForTask: (taskId: number) =>
+      request<AttachmentItem[]>(`/tasks/${taskId}/attachments`),
+    uploadToTask: async (taskId: number, file: File): Promise<AttachmentItem> => {
+      const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch(`${API_BASE}/tasks/${taskId}/attachments`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: fd,
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const errObj = (data as { error?: { message?: string; code?: string } } | null)?.error;
+        throw new ApiError(errObj?.message || `Upload failed (${res.status})`, res.status, errObj?.code);
+      }
+      return data as AttachmentItem;
+    },
+    fetchBlob: async (id: number, preview = false): Promise<Blob> => {
+      const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+      const res = await fetch(`${API_BASE}/attachments/${id}/download${preview ? '?preview=1' : ''}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        throw new ApiError(`Download failed (${res.status})`, res.status);
+      }
+      return res.blob();
+    },
+    remove: (id: number) => request<void>(`/attachments/${id}`, { method: 'DELETE' }),
+  },
   projects: {
     list: (params?: { status?: string; vertical?: string; archived?: 'true' | 'false' | 'all' }) =>
       request<Project[]>(`/projects${buildQuery(params || {})}`),

@@ -277,6 +277,21 @@ export interface NotificationsResponse {
   notifications: AppNotification[];
 }
 
+export interface AttachmentItem {
+  id: number;
+  project_id: number | null;
+  task_id: number | null;
+  original_filename: string;
+  content_type: string;
+  byte_size: number;
+  is_image: boolean;
+  uploaded_by_user_id: number | null;
+  uploader_name: string;
+  download_url: string;
+  preview_url: string | null;
+  created_at: string;
+}
+
 export interface TaskQueryParams {
   q?: string;
   project_id?: number;
