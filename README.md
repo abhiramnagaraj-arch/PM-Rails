@@ -32,7 +32,7 @@ Internal **Project, Task, Issue & Resource Management** workspace built for **Av
 | **Database** | PostgreSQL 17 (`postgres:17-alpine`) | 8 sequential ActiveRecord migrations with `CHECK` constraints, indexes & `ON DELETE` rules |
 | **Auth** | `bcrypt` + `jwt` (HS256) | `has_secure_password`, live DB user/role/`is_active` lookup on every request |
 | **File Storage** | Docker Named Volume (`pm_rails_attachments`) | Mounted at `/app/storage` behind swappable `StorageService`; gitignored |
-| **Testing** | RSpec (`rspec-rails` 7.1) | 33 request specs covering RBAC, privacy, lifecycle, archive, Kanban, notifications, attachments, issues |
+| **Testing** | RSpec (`rspec-rails` 7.1) | 34 request specs covering RBAC, privacy, lifecycle, archive, Kanban, notifications, attachments, issues |
 
 ---
 
@@ -100,7 +100,7 @@ Authorization is centralized in [backend/app/models/ability.rb](backend/app/mode
 ### Health & Root
 | Method | Path | Auth | Notes |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/` | Public | `{ name, version: "2.0.0", docs }` |
+| `GET` | `/` | Public | `{ name, version: "3.0.0", docs, api_base }` |
 | `GET` | `/api/v1/health` | Public | Runs `SELECT 1` → `200 { status: "ok", database: "connected" }` |
 
 ### Auth & Access
@@ -226,7 +226,7 @@ Key environment variables (see [.env.example](.env.example)): `DATABASE_URL`, `T
 ## Running Tests & Builds
 
 ```powershell
-# Backend RSpec (33 examples) against PostgreSQL 17
+# Backend RSpec (34 examples) against PostgreSQL 17
 docker run --rm --network pm-rails_default `
   -e RAILS_ENV=test `
   -e TEST_DATABASE_URL=postgresql://cadence:cadence_dev@db:5432/cadence_test `
@@ -257,7 +257,7 @@ PM-Rails/
 │   │   └── services/                 # project_access_scope, project_lifecycle, task_board, notification, mention_parser, attachment_validator, storage, issue, ...
 │   ├── db/migrate/                   # 8 migrations (20261228000001 .. 20261230000008)
 │   ├── db/seeds.rb
-│   ├── spec/requests/                # 9 request spec files (33 examples)
+│   ├── spec/requests/                # 10 request spec files (34 examples)
 │   └── storage/.keep                 # Docker volume mount (contents gitignored)
 ├── frontend/src/
 │   ├── api/client.ts
