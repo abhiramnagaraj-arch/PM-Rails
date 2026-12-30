@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Kanban, List, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
+import { ArrowLeft, Kanban, List, Paperclip, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
 import type {
   Employee,
   Project,
@@ -15,6 +15,7 @@ import { VERTICAL_META, getDueChip } from '../utils/format';
 import { Avatar, AvatarStack, ProjectHealthBadge, ProjectProgressBar, VerticalBadge, VisibilityBadge } from '../components/Badges';
 import { DeliveryStatusBadge, LifecycleRibbon } from '../components/project/LifecycleRibbon';
 import { ArchiveBanner } from '../components/project/ArchiveBanner';
+import { AttachmentSection } from '../components/attachments/AttachmentSection';
 import { CrewStrip } from '../components/CrewStrip';
 import { MemberDrawer } from '../components/MemberDrawer';
 import { TaskBoardView, TaskListView } from '../components/TaskViews';
@@ -74,7 +75,7 @@ export function ProjectDetailPage({
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<'board' | 'list' | 'team'>('board');
+  const [view, setView] = useState<'board' | 'list' | 'team' | 'files'>('board');
   const [assigneeFilter, setAssigneeFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState<'' | TaskPriority>('');
   const [showDelete, setShowDelete] = useState(false);
@@ -483,9 +484,20 @@ export function ProjectDetailPage({
           >
             <Users className="h-3.5 w-3.5" /> Team ({project.members.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setView('files')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium transition ${
+              view === 'files'
+                ? 'bg-white text-[#18181B] shadow-sm dark:bg-[#2A2A32] dark:text-white'
+                : 'text-[#66635D] hover:text-[#18181B] dark:text-[#9A9AA3]'
+            }`}
+          >
+            <Paperclip className="h-3.5 w-3.5" /> Files
+          </button>
         </div>
 
-        {view !== 'team' && canAddTask && (
+        {view !== 'team' && view !== 'files' && canAddTask && (
           <form onSubmit={handleQuickAdd} className="tile flex flex-1 items-center gap-2 px-3 py-1.5 sm:max-w-lg">
             <Plus className="h-4 w-4 shrink-0 text-[#8A8780]" />
             <input
@@ -511,7 +523,14 @@ export function ProjectDetailPage({
       </div>
 
       {/* TEAM TAB — Who is working on this project + % allocation + task counts */}
-      {view === 'team' ? (
+      {view === 'files' ? (
+        <AttachmentSection
+          scope="project"
+          entityId={project.id}
+          canUpload={!isArchived && (canManageProject || isOnProject)}
+          canManageAll={canManageProject}
+        />
+      ) : view === 'team' ? (
         <section className="tile p-6 sm:p-7">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>

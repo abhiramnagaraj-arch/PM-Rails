@@ -26,6 +26,8 @@ Rails.application.routes.draw do
         post "reopen", on: :member
         post "archive", on: :member
         post "restore", on: :member
+        get "attachments", to: "attachments#project_index"
+        post "attachments", to: "attachments#project_create"
         post "members", to: "projects#add_member"
         post "members/reallocate-alumni", to: "projects#reallocate_alumni"
         patch "members/:employee_id", to: "projects#update_member"
@@ -40,7 +42,12 @@ Rails.application.routes.draw do
         post "comments", to: "tasks#add_comment"
         delete "comments/:comment_id", to: "tasks#delete_comment"
         get "history", to: "tasks#history"
+        get "attachments", to: "attachments#task_index"
+        post "attachments", to: "attachments#task_create"
       end
+
+      get "attachments/:id/download", to: "attachments#download"
+      delete "attachments/:id", to: "attachments#destroy"
 
       resources :employees, only: %i[index create update destroy] do
         get "profile", on: :member
