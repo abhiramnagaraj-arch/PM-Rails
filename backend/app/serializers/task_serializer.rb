@@ -28,6 +28,9 @@ module TaskSerializer
       description: task.description,
       status: task.status,
       priority: task.priority,
+      task_type: task.task_type,
+      completed_at: task.completed_at&.utc&.iso8601,
+      completed_load_points: task.completed_load_points,
       due_date: task.due_date&.iso8601,
       created_at: task.created_at&.utc&.iso8601,
       updated_at: task.updated_at&.utc&.iso8601

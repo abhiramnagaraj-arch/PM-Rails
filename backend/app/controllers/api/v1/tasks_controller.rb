@@ -38,13 +38,24 @@ module Api
           description: optional_string(body, "description", max: 3000),
           status: optional_enum(body, "status", Task::STATUSES, default: "todo"),
           priority: optional_enum(body, "priority", Task::PRIORITIES, default: "medium"),
+          task_type: optional_enum(body, "task_type", Task::TASK_TYPES, default: "standard"),
           assignee_id: optional_int(body, "assignee_id", min: 1, default: nil),
           due_date: optional_date(body, "due_date")
         }
 
         probe = Task.new(project: project)
-        unless current_ability.can?(:create, probe)
+        unless current_ability.can?(:create, probe) || (project.completed? && ProjectAccessScope.can_manage_project?(current_user, project))
           raise ApiErrors::ForbiddenError.new("You can only add tasks to projects you own or are allocated to.")
+        end
+
+        if project.completed?
+          if %w[enhancement escalation].include?(attrs[:task_type]) || body["reopen_project"] == true
+            unless ProjectAccessScope.can_manage_project?(current_user, project)
+              raise ApiErrors::ForbiddenError.new("Only the Project Owner or Super Admin can reopen a completed project.")
+            end
+          else
+            raise ApiErrors::ConflictError.new("This project is completed. Only the Project Owner can reopen it with an enhancement or escalation task.")
+          end
         end
 
         unless ProjectAccessScope.can_manage_project?(current_user, project)
@@ -54,7 +65,7 @@ module Api
           attrs[:assignee_id] = current_user.employee_id
         end
 
-        render json: TaskService.create(attrs, actor_name: current_user.name), status: :created
+        render json: TaskService.create(attrs, actor: current_user), status: :created
       end
 
       def update
@@ -81,9 +92,10 @@ module Api
         attrs[:description] = optional_string(body, "description", max: 3000) if body.key?("description")
         attrs[:status] = require_enum(body, "status", Task::STATUSES) if body.key?("status")
         attrs[:priority] = require_enum(body, "priority", Task::PRIORITIES) if body.key?("priority")
+        attrs[:task_type] = require_enum(body, "task_type", Task::TASK_TYPES) if body.key?("task_type")
         attrs[:due_date] = optional_date(body, "due_date") if body.key?("due_date")
 
-        render json: TaskService.update(task_id, attrs, actor_name: current_user.name)
+        render json: TaskService.update(task_id, attrs, actor: current_user)
       end
 
       def destroy

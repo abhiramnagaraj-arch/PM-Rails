@@ -1,18 +1,24 @@
 module ProjectSerializer
   module_function
 
-  def render(project, counts:, members:, health:, current_user: nil)
-    {
+  def render(project, counts:, members:, health:, current_user: nil, released_members: nil)
+    payload = {
       id: project.id,
       name: project.name,
       description: project.description,
       vertical: project.vertical,
       status: project.status,
+      delivery_status: project.delivery_status,
       visibility: project.visibility,
       owner_id: project.owner_id,
       owner_name: project.owner&.name,
       owner_role: project.owner&.role,
       can_manage_project: current_user ? ProjectAccessScope.can_manage_project?(current_user, project) : false,
+      can_reopen_project: current_user ? (project.completed? && ProjectAccessScope.can_manage_project?(current_user, project)) : false,
+      completed_at: project.completed_at&.utc&.iso8601,
+      reopen_count: project.reopen_count,
+      reopened_at: project.reopened_at&.utc&.iso8601,
+      reopened_reason: project.reopened_reason,
       health: health,
       due_date: project.due_date&.iso8601,
       created_at: project.created_at&.utc&.iso8601,
@@ -20,11 +26,18 @@ module ProjectSerializer
       counts: counts,
       members: members
     }
+    payload[:released_members] = released_members unless released_members.nil?
+    payload
   end
 
-  def render_detail(project, counts:, members:, health:, tasks:, current_user: nil)
-    render(project, counts: counts, members: members, health: health, current_user: current_user).merge(
-      tasks: tasks
-    )
+  def render_detail(project, counts:, members:, health:, tasks:, current_user: nil, released_members: [])
+    render(
+      project,
+      counts: counts,
+      members: members,
+      health: health,
+      current_user: current_user,
+      released_members: released_members
+    ).merge(tasks: tasks)
   end
 end

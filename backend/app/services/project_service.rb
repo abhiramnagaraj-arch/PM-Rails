@@ -54,7 +54,7 @@ module ProjectService
   end
 
   def members_by_project(project_id: nil)
-    scope = ProjectMember.joins(:employee).order("employees.name ASC")
+    scope = ProjectMember.active.joins(:employee).order("employees.name ASC")
     scope = scope.where(project_id: project_id) if project_id
 
     rows = scope.pluck(
@@ -75,6 +75,33 @@ module ProjectService
         allocation_percent: alloc.to_i
       }
     end
+  end
+
+  def alumni_by_project(project_id:)
+    ProjectMember.released
+      .joins(:employee)
+      .where(project_id: project_id)
+      .order("employees.name ASC")
+      .pluck(
+        "employees.id",
+        "employees.name",
+        "employees.role",
+        "employees.vertical",
+        "project_members.allocation_percent",
+        "project_members.released_at",
+        "project_members.release_reason"
+      )
+      .map do |emp_id, name, role, vertical, alloc, released_at, reason|
+        {
+          id: emp_id.to_i,
+          name: name,
+          role: role,
+          vertical: vertical,
+          allocation_percent: alloc.to_i,
+          released_at: released_at&.utc&.iso8601,
+          release_reason: reason
+        }
+      end
   end
 
   def overdue_by_project(project_id: nil)
@@ -136,6 +163,7 @@ module ProjectService
 
     counts = counts_for_project(project.id)
     members = members_by_project(project_id: project.id).fetch(project.id, [])
+    released = alumni_by_project(project_id: project.id)
     overdue = overdue_by_project(project_id: project.id).fetch(project.id, 0)
     tasks = TaskService.query_tasks(project_id: project.id, sort_by: "priority", order: "desc", current_user: current_user)
 
@@ -145,7 +173,8 @@ module ProjectService
       members: members,
       health: compute_health(project.status, counts[:total], overdue, members.length),
       tasks: tasks.map { |t| TaskSerializer.render(t) },
-      current_user: current_user
+      current_user: current_user,
+      released_members: released
     )
   end
 
@@ -235,15 +264,21 @@ module ProjectService
     project = find!(project_id)
     employee = EmployeeService.find!(employee_id)
 
-    if ProjectMember.exists?(project_id: project.id, employee_id: employee.id)
+    existing = ProjectMember.find_by(project_id: project.id, employee_id: employee.id)
+    if existing&.active?
       raise ApiErrors::ConflictError.new("#{employee.name} is already allocated to #{project.name}.")
     end
 
-    link = ProjectMember.create!(
-      project_id: project.id,
-      employee_id: employee.id,
-      allocation_percent: allocation_percent
-    )
+    if existing
+      existing.update!(allocation_percent: allocation_percent, released_at: nil, release_reason: nil, assigned_at: Time.current)
+      link = existing
+    else
+      link = ProjectMember.create!(
+        project_id: project.id,
+        employee_id: employee.id,
+        allocation_percent: allocation_percent
+      )
+    end
     ActivityLogger.log(
       event_type: "member_allocated",
       entity_type: "project",
