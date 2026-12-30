@@ -210,7 +210,7 @@ def backfill_users!
       email: "admin@avancerpi.local",
       name: "System Admin",
       password: "Admin@2026",
-      role: "admin",
+      role: "super_admin",
       employee_id: nil,
       is_active: true
     )
@@ -228,8 +228,7 @@ def backfill_users!
 
     role, digest =
       case emp.name
-      when "Akmal Waheed" then ["ceo", exec_digest]
-      when "Sharadhi VK" then ["pm", exec_digest]
+      when "Akmal Waheed", "Sharadhi VK" then ["admin", exec_digest]
       else ["member", member_digest]
       end
 
@@ -270,12 +269,15 @@ unless Employee.exists?
     end
 
     proj_map = {}
+    default_owner_id = emp_map["Sharadhi VK"]&.id
     PROJECT_SPECS.each do |name, description, vertical, due_in|
       proj = Project.create!(
         name: name,
         description: description,
         vertical: vertical,
         status: "active",
+        visibility: "public",
+        owner_id: default_owner_id,
         due_date: today + due_in
       )
       proj_map[name] = proj

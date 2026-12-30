@@ -1,6 +1,8 @@
 class Project < ApplicationRecord
   STATUSES = %w[active archived].freeze
+  VISIBILITIES = %w[public private].freeze
 
+  belongs_to :owner, class_name: "Employee", optional: true
   has_many :tasks, dependent: :destroy
   has_many :project_members, dependent: :destroy
   has_many :members, through: :project_members, source: :employee
@@ -11,6 +13,25 @@ class Project < ApplicationRecord
   validates :description, length: { maximum: 2000 }, allow_nil: true
   validates :vertical, inclusion: { in: Employee::VERTICALS }
   validates :status, inclusion: { in: STATUSES }
+  validates :visibility, inclusion: { in: VISIBILITIES }
+
+  def public_project?
+    visibility == "public"
+  end
+
+  def private_project?
+    visibility == "private"
+  end
+
+  def owned_by?(user)
+    user&.employee_id.present? && owner_id == user.employee_id
+  end
+
+  def has_member?(user)
+    return false unless user&.employee_id.present?
+
+    project_members.exists?(employee_id: user.employee_id)
+  end
 
   private
 
@@ -22,5 +43,6 @@ class Project < ApplicationRecord
     end
     self.vertical = "product" if vertical.nil?
     self.status = "active" if status.nil?
+    self.visibility = "public" if visibility.nil?
   end
 end
