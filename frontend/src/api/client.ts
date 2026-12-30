@@ -209,6 +209,11 @@ export const api = {
       }>,
     ) => request<Task>(`/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
     remove: (id: number) => request<void>(`/tasks/${id}`, { method: 'DELETE' }),
+    move: (id: number, status: TaskStatus, board_position: number) =>
+      request<Task>(`/tasks/${id}/move`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status, board_position }),
+      }),
     addCollaborator: (taskId: number, employee_id: number) =>
       request<Task>(`/tasks/${taskId}/collaborators`, {
         method: 'POST',

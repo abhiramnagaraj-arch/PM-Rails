@@ -1,5 +1,5 @@
 class Task < ApplicationRecord
-  STATUSES = %w[todo in_progress completed].freeze
+  STATUSES = %w[todo in_progress review completed].freeze
   PRIORITIES = %w[low medium high].freeze
   TASK_TYPES = %w[standard enhancement escalation].freeze
   PRIORITY_WEIGHTS = { "high" => 3, "medium" => 2, "low" => 1 }.freeze
@@ -17,6 +17,7 @@ class Task < ApplicationRecord
   validates :status, inclusion: { in: STATUSES }
   validates :priority, inclusion: { in: PRIORITIES }
   validates :task_type, inclusion: { in: TASK_TYPES }
+  validates :board_position, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
 
   def priority_weight
     PRIORITY_WEIGHTS.fetch(priority, 1)

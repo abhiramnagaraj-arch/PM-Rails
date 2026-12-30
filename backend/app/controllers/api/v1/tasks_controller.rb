@@ -115,6 +115,20 @@ module Api
         head :no_content
       end
 
+      def move
+        task = find_accessible_task!(parse_id_param!(:id))
+        body = json_body
+        new_status = require_enum(body, "status", Task::STATUSES)
+        board_position = body.key?("board_position") ? require_int(body, "board_position", min: 0) : 0
+
+        render json: TaskBoardService.move!(
+          task: task,
+          new_status: new_status,
+          board_position: board_position,
+          actor: current_user
+        )
+      end
+
       def add_collaborator
         task = find_accessible_task!(parse_id_param!(:task_id))
         if task.project.archived?

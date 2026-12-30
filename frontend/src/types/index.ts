@@ -3,7 +3,7 @@ export type ProjectDeliveryStatus = 'initiated' | 'in_progress' | 'completed';
 export type ProjectVisibility = 'public' | 'private';
 export type ProjectHealth = 'on_track' | 'at_risk' | 'empty';
 export type UserRole = 'super_admin' | 'admin' | 'member';
-export type TaskStatus = 'todo' | 'in_progress' | 'completed';
+export type TaskStatus = 'todo' | 'in_progress' | 'review' | 'completed';
 export type TaskPriority = 'low' | 'medium' | 'high';
 export type TaskType = 'standard' | 'enhancement' | 'escalation';
 export type WorkloadHealth = 'available' | 'balanced' | 'overloaded';
@@ -61,6 +61,7 @@ export interface ProjectCounts {
   total: number;
   todo: number;
   in_progress: number;
+  review?: number;
   completed: number;
   completion_rate: number;
   overdue: number;
@@ -168,6 +169,7 @@ export interface Task {
   status: TaskStatus;
   priority: TaskPriority;
   task_type: TaskType;
+  board_position?: number;
   completed_at?: string | null;
   completed_load_points?: number | null;
   due_date: string | null;

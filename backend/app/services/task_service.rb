@@ -1,5 +1,5 @@
 module TaskService
-  VALID_SORT_FIELDS = %w[created_at priority due_date].freeze
+  VALID_SORT_FIELDS = %w[created_at priority due_date board_position].freeze
   VALID_SORT_ORDERS = %w[asc desc].freeze
   VALID_STATUSES = Task::STATUSES
   VALID_PRIORITIES = Task::PRIORITIES
@@ -23,7 +23,7 @@ module TaskService
                   priority: nil, sort_by: "created_at", order: "desc", limit: nil, current_user: nil)
     if status.present? && !VALID_STATUSES.include?(status)
       raise ApiErrors::BadRequestError.new(
-        "Invalid status filter '#{status}'. Expected one of: todo, in_progress, completed."
+        "Invalid status filter '#{status}'. Expected one of: todo, in_progress, review, completed."
       )
     end
     if priority.present? && !VALID_PRIORITIES.include?(priority)
@@ -80,6 +80,8 @@ module TaskService
       case sort_by
       when "priority"
         scope.order(Arel.sql("#{PRIORITY_CASE_SQL} #{dir}, tasks.created_at DESC, tasks.id DESC"))
+      when "board_position"
+        scope.order(Arel.sql("tasks.board_position ASC, tasks.created_at DESC, tasks.id DESC"))
       when "due_date"
         scope.order(
           Arel.sql("CASE WHEN tasks.due_date IS NULL THEN 1 ELSE 0 END ASC, tasks.due_date #{dir}, tasks.id DESC")
@@ -134,6 +136,13 @@ module TaskService
         reason: "#{attrs[:task_type].to_s.capitalize} task: #{attrs[:title]}"
       )
     end
+
+    attrs = attrs.merge(
+      board_position: TaskBoardService.next_position_for(
+        project_id: attrs[:project_id],
+        status: attrs[:status] || "todo"
+      )
+    )
 
     task = Task.create!(attrs)
     ActivityLogger.log(

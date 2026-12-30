@@ -84,6 +84,13 @@ export const STATUS_META: Record<
     selectCls: 'bg-amber-50 text-amber-900 border-amber-300/80 dark:bg-[#261f12] dark:text-amber-200 dark:border-amber-500/40',
     dropBg: 'bg-[#ECEAE5]/65 dark:bg-[#131316]',
   },
+  review: {
+    label: 'Review',
+    dot: 'bg-sky-500',
+    badge: 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30',
+    selectCls: 'bg-sky-50 text-sky-900 border-sky-300/80 dark:bg-[#121f2a] dark:text-sky-200 dark:border-sky-500/40',
+    dropBg: 'bg-[#ECEAE5]/65 dark:bg-[#131316]',
+  },
   completed: {
     label: 'Done',
     dot: 'bg-emerald-500',

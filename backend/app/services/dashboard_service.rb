@@ -11,7 +11,8 @@ module DashboardService
     counts_row = task_scope.pluck(
       Arel.sql("COUNT(id)"),
       Arel.sql("COALESCE(SUM(CASE WHEN status = 'todo' THEN 1 ELSE 0 END), 0)"),
-      Arel.sql("COALESCE(SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END), 0)"),
+      Arel.sql("COALESCE(SUM(CASE WHEN status IN ('in_progress', 'review') THEN 1 ELSE 0 END), 0)"),
+      Arel.sql("COALESCE(SUM(CASE WHEN status = 'review' THEN 1 ELSE 0 END), 0)"),
       Arel.sql("COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0)"),
       Arel.sql("COALESCE(SUM(CASE WHEN assignee_id IS NULL THEN 1 ELSE 0 END), 0)")
     ).first
@@ -19,8 +20,9 @@ module DashboardService
     total_tasks = counts_row[0].to_i
     pending_tasks = counts_row[1].to_i
     in_progress_tasks = counts_row[2].to_i
-    completed_tasks = counts_row[3].to_i
-    unassigned_count = counts_row[4].to_i
+    review_tasks = counts_row[3].to_i
+    completed_tasks = counts_row[4].to_i
+    unassigned_count = counts_row[5].to_i
     completion_rate = total_tasks > 0 ? ((completed_tasks.to_f / total_tasks) * 100).round : 0
 
     kpis = {
@@ -31,6 +33,7 @@ module DashboardService
       completed_tasks: completed_tasks,
       pending_tasks: pending_tasks,
       in_progress_tasks: in_progress_tasks,
+      review_tasks: review_tasks,
       unassigned_tasks: unassigned_count,
       completion_rate: completion_rate
     }
@@ -48,14 +51,14 @@ module DashboardService
       }
     end
 
-    projects_with_counts.each do |proj, total, todo, in_progress, completed|
+    projects_with_counts.each do |proj, total, todo, in_progress, completed, review|
       bucket = buckets[proj.vertical]
       next unless bucket
 
       bucket[:project_count] += 1
       bucket[:total_count] += total
       bucket[:todo_count] += todo
-      bucket[:in_progress_count] += in_progress
+      bucket[:in_progress_count] += in_progress + review.to_i
       bucket[:completed_count] += completed
     end
 

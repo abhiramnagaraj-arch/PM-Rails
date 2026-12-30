@@ -28,6 +28,7 @@ Rails.application.routes.draw do
       end
 
       resources :tasks, only: %i[index show create update destroy] do
+        patch "move", on: :member
         post "collaborators", to: "tasks#add_collaborator"
         delete "collaborators/:employee_id", to: "tasks#remove_collaborator"
         get "comments", to: "tasks#list_comments"
