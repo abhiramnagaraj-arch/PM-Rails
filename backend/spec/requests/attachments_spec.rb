@@ -103,4 +103,19 @@ RSpec.describe "Secure Project and Task Attachments", type: :request do
          headers: auth_only(owner_user)
     expect(response).to have_http_status(:conflict)
   end
+
+  it "deletes the stored blob if Attachment.create! fails so no orphaned file remains on disk" do
+    allow(Attachment).to receive(:create!).and_raise(ActiveRecord::StatementInvalid, "simulated db failure")
+
+    expect do
+      AttachmentService.upload_to_project!(
+        project_id: project.id,
+        uploaded_file: uploaded(valid_png, "orphan-check.png", "image/png"),
+        user: owner_user
+      )
+    end.to raise_error(ActiveRecord::StatementInvalid, /simulated db failure/)
+
+    remaining_files = Dir.glob(File.join(@tmp_storage, "**", "*")).select { |path| File.file?(path) }
+    expect(remaining_files).to be_empty
+  end
 end

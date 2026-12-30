@@ -59,6 +59,9 @@ module AttachmentService
   end
 
   def persist_upload!(uploaded_file:, user:, prefix:, project_id:, task_id:, entity_type:, entity_id:, label:)
+    storage_key = nil
+    attachment = nil
+
     unless uploaded_file && uploaded_file.respond_to?(:read)
       raise ApiErrors::ValidationError.new("file: is required", details: [{ field: "file", message: "is required" }])
     end
@@ -90,7 +93,7 @@ module AttachmentService
 
     AttachmentSerializer.render(attachment)
   rescue StandardError
-    StorageService.delete(storage_key) if defined?(storage_key) && storage_key && !defined?(attachment)
+    StorageService.delete(storage_key) if storage_key && !attachment&.persisted?
     raise
   end
 
