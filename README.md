@@ -247,8 +247,7 @@ PM-Rails/
 ├── .github/PULL_REQUEST_TEMPLATE.md
 ├── docs/
 │   ├── ARCHIVE_POLICY.md             # Archive & frozen-task policy
-│   ├── GIT_WORKFLOW.md               # Branching & PR conventions
-│   └── GIT_EVALUATION_LAB.md         # Hands-on lab: conflict, revert, cherry-pick, rebase, PR review
+│   └── GIT_WORKFLOW.md               # Branching & PR conventions
 ├── backend/
 │   ├── app/
 │   │   ├── controllers/api/v1/       # auth, dashboard, projects, tasks, employees, notifications, attachments, issues
@@ -275,6 +274,5 @@ PM-Rails/
 ## Documentation & Git Workflow
 
 - **Git Workflow Guide:** [docs/GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md)
-- **Hands-On Git Evaluation Lab (conflict, revert, cherry-pick, rebase, PR review):** [docs/GIT_EVALUATION_LAB.md](docs/GIT_EVALUATION_LAB.md)
 - **Project Archive Policy:** [docs/ARCHIVE_POLICY.md](docs/ARCHIVE_POLICY.md)
 - **Postman Collection:** [postman/](postman/)
