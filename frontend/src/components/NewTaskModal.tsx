@@ -165,6 +165,7 @@ export function NewTaskModal({
             <select className="field" value={status} onChange={(e) => setStatus(e.target.value as TaskStatus)}>
               <option value="todo">Todo</option>
               <option value="in_progress">In Progress</option>
+              <option value="review">Review</option>
               <option value="completed">Done</option>
             </select>
           </div>

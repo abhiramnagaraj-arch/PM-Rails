@@ -76,6 +76,7 @@ export function ProjectDetailPage({
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<'board' | 'list' | 'team'>('board');
   const [assigneeFilter, setAssigneeFilter] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState<'' | TaskPriority>('');
   const [showDelete, setShowDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [selectedEmpId, setSelectedEmpId] = useState<number | null>(null);
@@ -145,6 +146,7 @@ export function ProjectDetailPage({
       };
     });
     const completed = nextTasks.filter((t) => t.status === 'completed').length;
+    const review = nextTasks.filter((t) => t.status === 'review').length;
     const inProgress = nextTasks.filter((t) => t.status === 'in_progress').length;
     const todo = nextTasks.filter((t) => t.status === 'todo').length;
     setProject({
@@ -154,6 +156,7 @@ export function ProjectDetailPage({
         total: nextTasks.length,
         todo,
         in_progress: inProgress,
+        review,
         completed,
         completion_rate: nextTasks.length ? Math.round((completed / nextTasks.length) * 100) : 0,
         overdue: project.counts.overdue,
@@ -270,11 +273,48 @@ export function ProjectDetailPage({
   const unassignedEmployees = employees.filter(
     (e) => !project.members.some((m) => m.id === e.id),
   );
-  const shownTasks = assigneeFilter
-    ? assigneeFilter === 'unassigned'
-      ? project.tasks.filter((t) => t.assignee_id === null)
-      : project.tasks.filter((t) => t.assignee_id === Number(assigneeFilter))
-    : project.tasks;
+  const shownTasks = project.tasks.filter((t) => {
+    const matchAssignee = !assigneeFilter
+      ? true
+      : assigneeFilter === 'unassigned'
+        ? t.assignee_id === null
+        : t.assignee_id === Number(assigneeFilter);
+    const matchPriority = !priorityFilter || t.priority === priorityFilter;
+    return matchAssignee && matchPriority;
+  });
+
+  const handleMoveCard = async (task: Task, newStatus: TaskStatus, boardPosition: number) => {
+    if (!project) return;
+    try {
+      const updated = await api.tasks.move(task.id, newStatus, boardPosition);
+      if (updated.load_delta?.released_points) {
+        const d = updated.load_delta;
+        showToast(
+          `−${d.released_points} pt${d.released_points === 1 ? '' : 's'} freed for ${d.employee_name} (${d.before_points} → ${d.after_points} pts)`,
+          'success',
+        );
+      } else if (updated.load_delta?.restored_points) {
+        const d = updated.load_delta;
+        showToast(
+          `+${d.restored_points} pt${d.restored_points === 1 ? '' : 's'} added back to ${d.employee_name} (${d.before_points} → ${d.after_points} pts)`,
+          'info',
+        );
+      }
+      if (updated.project_lifecycle?.transition === 'completed') {
+        const lc = updated.project_lifecycle;
+        showToast(
+          lc.released_count > 0
+            ? `Project completed! Released ${lc.released_count} member${lc.released_count === 1 ? '' : 's'} (${lc.freed_percent}% freed)`
+            : 'All tasks completed — project marked Done!',
+          'success',
+        );
+      }
+      await load();
+      onWorkspaceChange();
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Could not move task', 'error');
+    }
+  };
 
   return (
     <div className="space-y-6 animate-rise">
@@ -630,13 +670,28 @@ export function ProjectDetailPage({
         </section>
       ) : (
         <>
-          <CrewStrip
-            employees={employees}
-            activeAssigneeId={assigneeFilter}
-            canManage={canManage}
-            currentEmployeeId={currentEmployeeId}
-            onToggleFilter={setAssigneeFilter}
-          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <CrewStrip
+                employees={employees}
+                activeAssigneeId={assigneeFilter}
+                canManage={canManageProject}
+                currentEmployeeId={currentEmployeeId}
+                onToggleFilter={setAssigneeFilter}
+              />
+            </div>
+            <select
+              aria-label="Filter by priority"
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value as '' | TaskPriority)}
+              className="field w-auto py-1.5 text-xs font-medium"
+            >
+              <option value="">All priorities</option>
+              <option value="high">High priority</option>
+              <option value="medium">Medium priority</option>
+              <option value="low">Low priority</option>
+            </select>
+          </div>
 
           {project.tasks.length === 0 ? (
             <div className="tile py-16 text-center">
@@ -655,9 +710,10 @@ export function ProjectDetailPage({
           ) : view === 'board' ? (
             <TaskBoardView
               tasks={shownTasks}
-              canManage={canManage}
+              canManage={canManageProject}
               currentEmployeeId={currentEmployeeId}
               onMoveStatus={(task, status) => handleInlineUpdate(task, { status })}
+              onMoveCard={isArchived ? undefined : handleMoveCard}
               onAssignEmployee={(task, employeeId) => {
                 if (!canManage) return;
                 const emp = employees.find((e) => e.id === employeeId);

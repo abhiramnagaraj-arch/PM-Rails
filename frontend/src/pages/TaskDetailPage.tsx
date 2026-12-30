@@ -324,6 +324,7 @@ export function TaskDetailPage({
               >
                 <option value="todo">Todo</option>
                 <option value="in_progress">In Progress</option>
+            <option value="review">Review</option>
                 <option value="completed">Done</option>
               </select>
             ) : (

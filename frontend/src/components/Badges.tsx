@@ -233,6 +233,12 @@ export function ProjectProgressBar({
           style={{ width: `${(counts.completed / counts.total) * 100}%` }}
         />
       )}
+      {(counts.review ?? 0) > 0 && (
+        <div
+          className="h-full bg-sky-500 transition-all duration-300"
+          style={{ width: `${((counts.review ?? 0) / counts.total) * 100}%` }}
+        />
+      )}
       {counts.in_progress > 0 && (
         <div
           className="h-full bg-amber-400 transition-all duration-300"
