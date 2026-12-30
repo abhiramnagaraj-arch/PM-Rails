@@ -21,14 +21,22 @@ module ProjectService
   end
 
   def find!(project_id)
-    Project.includes(:owner).find_by(id: project_id) ||
+    Project.includes(:owner, :archived_by_user).find_by(id: project_id) ||
       raise(ApiErrors::NotFoundError.new("Project with id #{project_id} was not found."))
   end
 
-  def list_with_counts(status: nil, vertical: nil, current_user: nil)
+  def list_with_counts(status: nil, vertical: nil, archived: nil, current_user: nil)
     scope = current_user ? ProjectAccessScope.visible_projects(current_user) : Project.all
-    scope = scope.includes(:owner).left_joins(:tasks)
-    scope = scope.where(status: status) if status.present?
+    scope = scope.includes(:owner, :archived_by_user).left_joins(:tasks)
+
+    if status == "archived" || archived.to_s == "true"
+      scope = scope.archived_only
+    elsif archived.to_s == "all"
+      # return both active and archived
+    elsif status == "active" || archived.blank? || archived.to_s == "false"
+      scope = scope.not_archived
+    end
+
     scope = scope.where(vertical: vertical) if vertical.present?
 
     rows = scope
@@ -136,8 +144,8 @@ module ProjectService
     )
   end
 
-  def list(status: nil, vertical: nil, current_user: nil)
-    rows = list_with_counts(status: status, vertical: vertical, current_user: current_user)
+  def list(status: nil, vertical: nil, archived: nil, current_user: nil)
+    rows = list_with_counts(status: status, vertical: vertical, archived: archived, current_user: current_user)
     member_map = members_by_project
     overdue_map = overdue_by_project
 
@@ -260,8 +268,53 @@ module ProjectService
     )
   end
 
+  def archive!(project, actor:, reason: nil)
+    raise ApiErrors::ConflictError.new("Project is already archived.") if project.archived?
+
+    clean_reason = reason.to_s.strip
+    clean_reason = nil if clean_reason.empty?
+    now = Time.current
+
+    project.with_lock do
+      project.update!(
+        status: "archived",
+        archived_at: now,
+        archived_by_user_id: actor.id,
+        archive_reason: clean_reason&.[](0, 280)
+      )
+      project.project_members.active.update_all(released_at: now, release_reason: "project_archived")
+    end
+
+    summary = "#{actor.name} archived project #{project.name}"
+    summary += ": #{clean_reason}" if clean_reason
+    ActivityLogger.log(event_type: "project_archived", entity_type: "project", entity_id: project.id, summary: summary)
+    project.reload
+  end
+
+  def restore!(project, actor:)
+    raise ApiErrors::BadRequestError.new("Project is not archived.") unless project.archived?
+
+    project.with_lock do
+      project.update!(
+        status: "active",
+        archived_at: nil,
+        archived_by_user_id: nil,
+        archive_reason: nil
+      )
+    end
+
+    ActivityLogger.log(
+      event_type: "project_restored",
+      entity_type: "project",
+      entity_id: project.id,
+      summary: "#{actor.name} restored project #{project.name} (#{project.delivery_status.tr('_', ' ')})"
+    )
+    project.reload
+  end
+
   def add_member(project_id, employee_id, allocation_percent)
     project = find!(project_id)
+    raise ApiErrors::ConflictError.new("Cannot modify allocations on an archived project. Restore it first.") if project.archived?
     employee = EmployeeService.find!(employee_id)
 
     existing = ProjectMember.find_by(project_id: project.id, employee_id: employee.id)
@@ -295,6 +348,8 @@ module ProjectService
   end
 
   def update_member(project_id, employee_id, allocation_percent)
+    project = find!(project_id)
+    raise ApiErrors::ConflictError.new("Cannot modify allocations on an archived project. Restore it first.") if project.archived?
     link = ProjectMember.find_by(project_id: project_id, employee_id: employee_id)
     raise ApiErrors::NotFoundError.new("Project allocation not found.") unless link
 
@@ -310,6 +365,8 @@ module ProjectService
   end
 
   def remove_member(project_id, employee_id)
+    project = find!(project_id)
+    raise ApiErrors::ConflictError.new("Cannot modify allocations on an archived project. Restore it first.") if project.archived?
     link = ProjectMember.find_by(project_id: project_id, employee_id: employee_id)
     raise ApiErrors::NotFoundError.new("Project allocation not found.") unless link
 

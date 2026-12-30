@@ -7,6 +7,7 @@ module Api
         render json: ProjectService.list(
           status: params[:status].presence,
           vertical: params[:vertical].presence,
+          archived: params[:archived].presence,
           current_user: current_user
         )
       end
@@ -49,7 +50,14 @@ module Api
         attrs[:name] = require_string(body, "name", min: 2, max: 160) if body.key?("name")
         attrs[:description] = optional_string(body, "description", max: 2000) if body.key?("description")
         attrs[:vertical] = require_enum(body, "vertical", Employee::VERTICALS) if body.key?("vertical")
-        attrs[:status] = require_enum(body, "status", Project::STATUSES) if body.key?("status")
+        if body.key?("status")
+          requested_status = require_enum(body, "status", Project::STATUSES)
+          if requested_status == "archived" && !project.archived?
+            ProjectService.archive!(project, actor: current_user, reason: optional_string(body, "archive_reason", max: 280))
+          elsif requested_status == "active" && project.archived?
+            ProjectService.restore!(project, actor: current_user)
+          end
+        end
         attrs[:visibility] = require_enum(body, "visibility", Project::VISIBILITIES) if body.key?("visibility")
         attrs[:due_date] = optional_date(body, "due_date") if body.key?("due_date")
         if body.key?("owner_id")
@@ -116,9 +124,29 @@ module Api
         render json: ProjectService.detail(project_id, current_user: current_user)
       end
 
+      def archive
+        project_id = parse_id_param!(:id)
+        project = find_accessible_project!(project_id)
+        authorize! :archive, project
+
+        reason = optional_string(json_body, "reason", max: 280)
+        ProjectService.archive!(project, actor: current_user, reason: reason)
+        render json: ProjectService.detail(project_id, current_user: current_user)
+      end
+
+      def restore
+        project_id = parse_id_param!(:id)
+        project = find_accessible_project!(project_id)
+        authorize! :restore, project
+
+        ProjectService.restore!(project, actor: current_user)
+        render json: ProjectService.detail(project_id, current_user: current_user)
+      end
+
       def reallocate_alumni
         project_id = parse_id_param!(:project_id)
         project = find_accessible_project!(project_id)
+        raise ApiErrors::ConflictError.new("Cannot modify allocations on an archived project. Restore it first.") if project.archived?
         authorize! :manage_members, project
 
         body = json_body

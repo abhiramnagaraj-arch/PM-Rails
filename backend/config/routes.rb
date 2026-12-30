@@ -19,6 +19,8 @@ Rails.application.routes.draw do
 
       resources :projects, only: %i[index show create update destroy] do
         post "reopen", on: :member
+        post "archive", on: :member
+        post "restore", on: :member
         post "members", to: "projects#add_member"
         post "members/reallocate-alumni", to: "projects#reallocate_alumni"
         patch "members/:employee_id", to: "projects#update_member"

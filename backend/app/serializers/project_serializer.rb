@@ -2,6 +2,7 @@ module ProjectSerializer
   module_function
 
   def render(project, counts:, members:, health:, current_user: nil, released_members: nil)
+    can_manage_proj = current_user ? ProjectAccessScope.can_manage_project?(current_user, project) : false
     payload = {
       id: project.id,
       name: project.name,
@@ -10,11 +11,17 @@ module ProjectSerializer
       status: project.status,
       delivery_status: project.delivery_status,
       visibility: project.visibility,
+      is_archived: project.archived?,
+      archived_at: project.archived_at&.utc&.iso8601,
+      archived_by_user_id: project.archived_by_user_id,
+      archived_by_name: project.archived_by_user&.name,
+      archive_reason: project.archive_reason,
       owner_id: project.owner_id,
       owner_name: project.owner&.name,
       owner_role: project.owner&.role,
-      can_manage_project: current_user ? ProjectAccessScope.can_manage_project?(current_user, project) : false,
-      can_reopen_project: current_user ? (project.completed? && ProjectAccessScope.can_manage_project?(current_user, project)) : false,
+      can_manage_project: can_manage_proj,
+      can_reopen_project: can_manage_proj && project.completed? && !project.archived?,
+      can_archive_project: can_manage_proj,
       completed_at: project.completed_at&.utc&.iso8601,
       reopen_count: project.reopen_count,
       reopened_at: project.reopened_at&.utc&.iso8601,
