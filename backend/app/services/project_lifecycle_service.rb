@@ -70,6 +70,13 @@ module ProjectLifecycleService
             entity_id: project.id,
             summary: summary
           )
+          NotificationService.notify_project_lifecycle!(
+            project: project,
+            actor: nil,
+            event_type: "project_completed",
+            title: "Project completed",
+            message: summary
+          )
 
           result = {
             delivery_status: "completed",
@@ -125,6 +132,13 @@ module ProjectLifecycleService
       entity_type: "project",
       entity_id: project.id,
       summary: "#{actor.name} reopened #{project.name}: #{clean_reason}"
+    )
+    NotificationService.notify_project_lifecycle!(
+      project: project,
+      actor: actor,
+      event_type: "project_reopened",
+      title: "Project reopened",
+      message: "#{actor.name} reopened #{project.name}: #{clean_reason}"
     )
 
     project.reload

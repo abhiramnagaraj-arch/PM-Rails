@@ -83,6 +83,7 @@ module TaskBoardService
         entity_id: task.id,
         summary: "#{actor.name} moved '#{task.title}' to #{label}"
       )
+      NotificationService.notify_task_status_changed!(task: task, actor: actor, old_status: old_status, new_status: new_status)
     elsif old_position != board_position
       ActivityLogger.log(
         event_type: "task_reordered",
