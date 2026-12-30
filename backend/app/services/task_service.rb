@@ -20,7 +20,7 @@ module TaskService
   end
 
   def query_tasks(q: nil, project_id: nil, vertical: nil, status: nil, assignee_id: nil,
-                  priority: nil, sort_by: "created_at", order: "desc", limit: nil)
+                  priority: nil, sort_by: "created_at", order: "desc", limit: nil, current_user: nil)
     if status.present? && !VALID_STATUSES.include?(status)
       raise ApiErrors::BadRequestError.new(
         "Invalid status filter '#{status}'. Expected one of: todo, in_progress, completed."
@@ -56,6 +56,9 @@ module TaskService
     end
 
     scope = detailed_scope
+    if current_user && !current_user.super_admin?
+      scope = scope.where(project_id: ProjectAccessScope.visible_projects(current_user).select(:id))
+    end
 
     if q.present? && q.strip.present?
       pattern = "%#{ActiveRecord::Base.sanitize_sql_like(q.strip)}%"
@@ -89,8 +92,8 @@ module TaskService
     scope.to_a
   end
 
-  def list(params)
-    query_tasks(**params).map { |t| TaskSerializer.render(t) }
+  def list(params, current_user: nil)
+    query_tasks(**params, current_user: current_user).map { |t| TaskSerializer.render(t) }
   end
 
   def get(task_id)

@@ -3,11 +3,12 @@ module DashboardService
 
   module_function
 
-  def summary
-    projects_with_counts = ProjectService.list_with_counts
+  def summary(current_user: nil)
+    projects_with_counts = ProjectService.list_with_counts(current_user: current_user)
     workload_rows = EmployeeService.workload_rows
 
-    counts_row = Task.pluck(
+    task_scope = current_user ? ProjectAccessScope.visible_tasks(current_user) : Task.all
+    counts_row = task_scope.pluck(
       Arel.sql("COUNT(id)"),
       Arel.sql("COALESCE(SUM(CASE WHEN status = 'todo' THEN 1 ELSE 0 END), 0)"),
       Arel.sql("COALESCE(SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END), 0)"),
@@ -92,13 +93,15 @@ module DashboardService
       priority: "high",
       sort_by: "due_date",
       order: "asc",
-      limit: 5
+      limit: 5,
+      current_user: current_user
     )
     unassigned_tasks = TaskService.query_tasks(
       assignee_id: "unassigned",
       sort_by: "priority",
       order: "desc",
-      limit: 5
+      limit: 5,
+      current_user: current_user
     )
     empty_projects = projects_with_counts
       .select { |_proj, total, *| total == 0 }
@@ -116,18 +119,43 @@ module DashboardService
     }
   end
 
-  def search(query)
+  def activity(current_user:, limit: 12)
+    logs = ActivityLog.order(created_at: :desc, id: :desc).limit(limit * 3).to_a
+    return logs.first(limit).map { |l| ActivityLogSerializer.render(l) } if current_user.super_admin?
+
+    visible_proj_ids = ProjectAccessScope.visible_project_ids(current_user).to_set
+    task_ids = logs.select { |l| l.entity_type == "task" && l.entity_id }.map(&:entity_id)
+    visible_task_ids = Task.where(id: task_ids, project_id: visible_proj_ids.to_a).pluck(:id).to_set
+
+    filtered = logs.select do |log|
+      case log.entity_type
+      when "project"
+        log.entity_id.nil? || visible_proj_ids.include?(log.entity_id)
+      when "task"
+        log.entity_id.nil? || visible_task_ids.include?(log.entity_id)
+      when "user"
+        current_user.can_manage
+      else
+        true
+      end
+    end
+
+    filtered.first(limit).map { |l| ActivityLogSerializer.render(l) }
+  end
+
+  def search(query, current_user: nil)
     cleaned = query.to_s.strip
     return { query: "", projects: [], tasks: [], employees: [] } if cleaned.empty?
 
     pattern = "%#{ActiveRecord::Base.sanitize_sql_like(cleaned)}%"
 
-    projects = Project
+    proj_scope = current_user ? ProjectAccessScope.visible_projects(current_user) : Project.all
+    projects = proj_scope
       .where("name ILIKE ? OR description ILIKE ?", pattern, pattern)
       .order(updated_at: :desc, id: :desc)
       .limit(5)
 
-    tasks = TaskService.query_tasks(q: cleaned, sort_by: "priority", order: "desc", limit: 6)
+    tasks = TaskService.query_tasks(q: cleaned, sort_by: "priority", order: "desc", limit: 6, current_user: current_user)
 
     employees = Employee
       .where("name ILIKE ? OR email ILIKE ? OR role ILIKE ?", pattern, pattern, pattern)

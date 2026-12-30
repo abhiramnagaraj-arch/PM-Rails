@@ -165,10 +165,9 @@ function WorkspaceShell() {
   ];
 
   const roleLabel: Record<string, string> = {
+    super_admin: 'Super Admin',
     admin: 'Admin',
-    ceo: 'CEO',
-    pm: 'PM',
-    member: 'Viewer',
+    member: 'Member',
   };
 
   const activeProjects = projects.filter((p) => p.status === 'active');
@@ -321,8 +320,11 @@ function WorkspaceShell() {
                     }`
                   }
                 >
-                  <span className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex min-w-0 items-center gap-2">
                     <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${vMeta.dot}`} />
+                    {proj.visibility === 'private' && (
+                      <Lock className="h-3 w-3 shrink-0 text-amber-500" />
+                    )}
                     <span className="truncate">{proj.name}</span>
                   </span>
                   <span
@@ -648,6 +650,7 @@ function WorkspaceShell() {
             open={projectModalOpen}
             onClose={() => setProjectModalOpen(false)}
             project={editingProject}
+            employees={employees}
             onSaved={bump}
           />
           <NewTaskModal

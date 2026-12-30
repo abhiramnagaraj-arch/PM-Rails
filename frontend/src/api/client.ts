@@ -9,6 +9,7 @@ import type {
   ProjectDetail,
   ProjectMemberChip,
   ProjectStatus,
+  ProjectVisibility,
   Task,
   TaskComment,
   TaskPriority,
@@ -129,6 +130,9 @@ export const api = {
       description?: string | null;
       vertical?: Vertical;
       status?: ProjectStatus;
+      visibility?: ProjectVisibility;
+      owner_id?: number | null;
+      member_ids?: number[];
       due_date?: string | null;
     }) => request<Project>('/projects', { method: 'POST', body: JSON.stringify(payload) }),
     update: (
@@ -138,6 +142,8 @@ export const api = {
         description: string | null;
         vertical: Vertical;
         status: ProjectStatus;
+        visibility: ProjectVisibility;
+        owner_id: number | null;
         due_date: string | null;
       }>,
     ) => request<Project>(`/projects/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),

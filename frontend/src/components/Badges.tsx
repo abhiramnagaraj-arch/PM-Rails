@@ -1,6 +1,8 @@
+import { Lock, Globe } from 'lucide-react';
 import type {
   ProjectCounts,
   ProjectHealth,
+  ProjectVisibility,
   TaskPriority,
   TaskStatus,
   Vertical,
@@ -123,6 +125,23 @@ export function HealthBadge({ health }: { health: WorkloadHealth }) {
       className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${meta.badge}`}
     >
       {meta.label}
+    </span>
+  );
+}
+
+export function VisibilityBadge({ visibility }: { visibility: ProjectVisibility }) {
+  if (visibility === 'private') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-300">
+        <Lock className="h-2.5 w-2.5" />
+        Private
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-100/80 px-2 py-0.5 text-[10px] font-semibold text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
+      <Globe className="h-2.5 w-2.5" />
+      Public
     </span>
   );
 }

@@ -1,8 +1,11 @@
 require "rails_helper"
 
 RSpec.describe "Tasks, Dashboard, Search, and Health", type: :request do
+  let!(:emp_pm) do
+    Employee.create!(name: "Sharadhi VK", email: "pm@avancerpi.local", role: "Project Manager", vertical: "leadership")
+  end
   let!(:pm) do
-    User.create!(email: "pm@avancerpi.local", name: "Sharadhi VK", password: "Avancer@2026", role: "pm")
+    User.create!(email: emp_pm.email, name: emp_pm.name, password: "Avancer@2026", role: "admin", employee: emp_pm)
   end
   let!(:emp1) do
     Employee.create!(name: "Kunal Sankannavar", email: "kunal@avancerpi.local", role: "Cloud Native Lead", vertical: "cloud_native", capacity_limit: 7)
@@ -10,8 +13,8 @@ RSpec.describe "Tasks, Dashboard, Search, and Health", type: :request do
   let!(:emp2) do
     Employee.create!(name: "Danish Soudagar", email: "danish@avancerpi.local", role: "Engineer", vertical: "cloud_native", capacity_limit: 8)
   end
-  let!(:proj) { Project.create!(name: "NKP Rollout", vertical: "cloud_native") }
-  let!(:empty_proj) { Project.create!(name: "Q1 Audit", vertical: "infrastructure") }
+  let!(:proj) { Project.create!(name: "NKP Rollout", vertical: "cloud_native", owner: emp_pm) }
+  let!(:empty_proj) { Project.create!(name: "Q1 Audit", vertical: "infrastructure", owner: emp_pm) }
 
   before do
     ProjectMember.create!(project: proj, employee: emp1, allocation_percent: 50)

@@ -12,7 +12,7 @@ import type {
 import { api, ApiError } from '../api/client';
 import { useToast } from '../context/ToastContext';
 import { VERTICAL_META, getDueChip } from '../utils/format';
-import { Avatar, AvatarStack, ProjectHealthBadge, ProjectProgressBar, VerticalBadge } from '../components/Badges';
+import { Avatar, AvatarStack, ProjectHealthBadge, ProjectProgressBar, VerticalBadge, VisibilityBadge } from '../components/Badges';
 import { CrewStrip } from '../components/CrewStrip';
 import { MemberDrawer } from '../components/MemberDrawer';
 import { TaskBoardView, TaskListView } from '../components/TaskViews';
@@ -234,9 +234,10 @@ export function ProjectDetailPage({
   }
 
   const due = getDueChip(project.due_date);
+  const canManageProject = project.can_manage_project ?? canManage;
   const isOnProject =
     currentEmployeeId !== null && project.members.some((m) => m.id === currentEmployeeId);
-  const canAddTask = canManage || isOnProject;
+  const canAddTask = canManageProject || isOnProject;
   const totalFte = (
     project.members.reduce((sum, m) => sum + m.allocation_percent, 0) / 100
   ).toFixed(2);
@@ -269,6 +270,12 @@ export function ProjectDetailPage({
             <div className="flex flex-wrap items-center gap-2">
               <VerticalBadge vertical={project.vertical} />
               <ProjectHealthBadge health={project.health} />
+              <VisibilityBadge visibility={project.visibility} />
+              {project.owner_name && (
+                <span className="text-xs text-[#6B6862] dark:text-[#9A9AA3]">
+                  Owner: <strong className="font-semibold text-[#18181B] dark:text-zinc-200">{project.owner_name}</strong>
+                </span>
+              )}
               <span className={`text-xs tabular-nums ${due.cls}`}>Due {due.label}</span>
             </div>
             <h1 className="page-title mt-3">{project.name}</h1>
@@ -277,7 +284,7 @@ export function ProjectDetailPage({
             )}
           </div>
 
-          {canManage && (
+          {canManageProject && (
             <div className="flex shrink-0 items-center gap-2">
               <button type="button" onClick={() => onEditProject(project)} className="btn-ghost">
                 <Pencil className="h-3.5 w-3.5" /> Edit

@@ -65,7 +65,7 @@ module EmployeeService
     )
   end
 
-  def list
+  def list(current_user: nil)
     alloc_map = allocation_map
     workload_rows.map do |emp, todo, in_progress, completed, active_load|
       serialize_with_stats(emp, todo, in_progress, completed, active_load, alloc_map)
@@ -109,7 +109,7 @@ module EmployeeService
     EmployeeSerializer.render(employee)
   end
 
-  def update(employee_id, attrs)
+  def update(employee_id, attrs, current_user: nil)
     employee = find!(employee_id)
     if attrs.key?(:email) && attrs[:email]
       normalized = attrs[:email].to_s.strip.downcase
@@ -127,12 +127,15 @@ module EmployeeService
     employee.destroy!
   end
 
-  def profile(employee_id)
+  def profile(employee_id, current_user: nil)
     emp_out = find_serialized!(employee_id)
 
-    allocations = ProjectMember
-      .joins(:project)
-      .where(employee_id: employee_id)
+    visible_proj_ids = current_user ? ProjectAccessScope.visible_project_ids(current_user) : nil
+
+    alloc_scope = ProjectMember.joins(:project).where(employee_id: employee_id)
+    alloc_scope = alloc_scope.where(project_id: visible_proj_ids) if visible_proj_ids
+
+    allocations = alloc_scope
       .order("projects.name ASC")
       .pluck("projects.id", "projects.name", "projects.vertical", "projects.status", "project_members.allocation_percent")
       .map do |proj_id, proj_name, vertical, status, alloc_pct|
@@ -145,7 +148,7 @@ module EmployeeService
         }
       end
 
-    tasks = TaskService.query_tasks(assignee_id: employee_id.to_s, sort_by: "priority", order: "desc")
+    tasks = TaskService.query_tasks(assignee_id: employee_id.to_s, sort_by: "priority", order: "desc", current_user: current_user)
     total_tasks = tasks.length
     completed_tasks = tasks.count { |t| t.status == "completed" }
     efficiency = total_tasks > 0 ? ((completed_tasks.to_f / total_tasks) * 100).round : 0
