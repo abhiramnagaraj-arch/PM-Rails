@@ -27,13 +27,22 @@ export function ProjectsPage({
   onToggleArchive: (project: Project, status: ProjectStatus) => Promise<void>;
 }) {
   const { showToast } = useToast();
-  const [statusFilter, setStatusFilter] = useState<'all' | ProjectStatus>('all');
+  const [statusFilter, setStatusFilter] = useState<'active' | 'completed' | 'archived'>('active');
   const [verticalFilter, setVerticalFilter] = useState<'all' | Vertical>('all');
   const [pendingDelete, setPendingDelete] = useState<Project | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const archivedCount = projects.filter((p) => p.is_archived || p.status === 'archived').length;
+  const completedCount = projects.filter((p) => !p.is_archived && p.status !== 'archived' && p.delivery_status === 'completed').length;
+
   const visible = projects.filter((p) => {
-    const matchStatus = statusFilter === 'all' || p.status === statusFilter;
+    const isArch = Boolean(p.is_archived || p.status === 'archived');
+    const matchStatus =
+      statusFilter === 'archived'
+        ? isArch
+        : statusFilter === 'completed'
+          ? !isArch && p.delivery_status === 'completed'
+          : !isArch;
     const matchVert = verticalFilter === 'all' || p.vertical === verticalFilter;
     return matchStatus && matchVert;
   });
@@ -115,18 +124,22 @@ export function ProjectsPage({
         </div>
 
         <div className="inline-flex rounded-lg bg-[#ECEAE4] p-0.5 dark:bg-[#1A1A1F]">
-          {(['all', 'active', 'archived'] as const).map((st) => (
+          {([
+            { key: 'active', label: 'Active' },
+            { key: 'completed', label: `Completed${completedCount ? ` (${completedCount})` : ''}` },
+            { key: 'archived', label: `Archived${archivedCount ? ` (${archivedCount})` : ''}` },
+          ] as const).map((tab) => (
             <button
-              key={st}
+              key={tab.key}
               type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`rounded-md px-3 py-1 text-xs font-medium capitalize transition ${
-                statusFilter === st
+              onClick={() => setStatusFilter(tab.key)}
+              className={`rounded-md px-3 py-1 text-xs font-medium transition ${
+                statusFilter === tab.key
                   ? 'bg-white text-[#18181B] shadow-sm dark:bg-[#2A2A32] dark:text-white'
                   : 'text-[#66635D] hover:text-[#18181B] dark:text-[#9A9AA3]'
               }`}
             >
-              {st}
+              {tab.label}
             </button>
           ))}
         </div>
@@ -179,6 +192,13 @@ export function ProjectsPage({
                 {project.description && (
                   <p className="mt-2 line-clamp-2 text-[13.5px] leading-relaxed text-[#6B6862] dark:text-[#9A9AA3]">
                     {project.description}
+                  </p>
+                )}
+
+                {isArchived && (project.archived_by_name || project.archive_reason) && (
+                  <p className="mt-2 rounded-lg bg-zinc-100 px-2.5 py-1.5 text-[11px] text-zinc-600 dark:bg-zinc-800/70 dark:text-zinc-300">
+                    Archived{project.archived_by_name ? ` by ${project.archived_by_name}` : ''}
+                    {project.archive_reason ? ` · "${project.archive_reason}"` : ''}
                   </p>
                 )}
 

@@ -77,7 +77,7 @@ function WorkspaceShell() {
       const [sum, act, projs, emps] = await Promise.all([
         api.dashboard.getSummary(),
         api.activity.list(10),
-        api.projects.list(),
+        api.projects.list({ archived: 'all' }),
         api.employees.list(),
       ]);
       setSummary(sum);
@@ -120,8 +120,13 @@ function WorkspaceShell() {
   };
 
   const handleToggleArchiveProject = async (project: Project, status: ProjectStatus) => {
-    await api.projects.update(project.id, { status });
-    showToast(status === 'archived' ? 'Project archived' : 'Project restored', 'success');
+    if (status === 'archived') {
+      await api.projects.archive(project.id);
+      showToast('Project archived — existing tasks are frozen', 'info');
+    } else {
+      await api.projects.restore(project.id);
+      showToast('Project restored', 'success');
+    }
     bump();
   };
 
@@ -170,7 +175,7 @@ function WorkspaceShell() {
     member: 'Member',
   };
 
-  const activeProjects = projects.filter((p) => p.status === 'active');
+  const activeProjects = projects.filter((p) => !p.is_archived && p.status === 'active');
 
   const routeProjectId = (() => {
     const m = location.pathname.match(/^\/projects\/(\d+)/);

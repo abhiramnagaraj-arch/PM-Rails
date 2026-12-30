@@ -14,6 +14,7 @@ import { useToast } from '../context/ToastContext';
 import { VERTICAL_META, getDueChip } from '../utils/format';
 import { Avatar, AvatarStack, ProjectHealthBadge, ProjectProgressBar, VerticalBadge, VisibilityBadge } from '../components/Badges';
 import { DeliveryStatusBadge, LifecycleRibbon } from '../components/project/LifecycleRibbon';
+import { ArchiveBanner } from '../components/project/ArchiveBanner';
 import { CrewStrip } from '../components/CrewStrip';
 import { MemberDrawer } from '../components/MemberDrawer';
 import { TaskBoardView, TaskListView } from '../components/TaskViews';
@@ -257,11 +258,12 @@ export function ProjectDetailPage({
     );
   }
 
+  const isArchived = Boolean(project.is_archived || project.status === 'archived');
   const due = getDueChip(project.due_date);
-  const canManageProject = project.can_manage_project ?? canManage;
+  const canManageProject = !isArchived && (project.can_manage_project ?? canManage);
   const isOnProject =
     currentEmployeeId !== null && project.members.some((m) => m.id === currentEmployeeId);
-  const canAddTask = canManageProject || isOnProject;
+  const canAddTask = !isArchived && (canManageProject || isOnProject);
   const totalFte = (
     project.members.reduce((sum, m) => sum + m.allocation_percent, 0) / 100
   ).toFixed(2);
@@ -286,6 +288,20 @@ export function ProjectDetailPage({
         <span className="text-[#D4D1C8] dark:text-zinc-600">/</span>
         <span className="truncate text-[#18181B] dark:text-[#F4F4F5]">{project.name}</span>
       </div>
+
+      <ArchiveBanner
+        project={project}
+        onRestore={async () => {
+          try {
+            await api.projects.restore(project.id);
+            showToast('Project restored', 'success');
+            await load();
+            onWorkspaceChange();
+          } catch (err) {
+            showToast(err instanceof ApiError ? err.message : 'Could not restore project', 'error');
+          }
+        }}
+      />
 
       {/* Clean Total Project Overview Card */}
       <section className="tile p-6 sm:p-7">
