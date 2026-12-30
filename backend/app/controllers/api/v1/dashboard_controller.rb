@@ -8,7 +8,7 @@ module Api
       end
 
       def activity
-        limit = parse_query_int(:limit, default: 12, min: 1, max: 50)
+        limit = parse_query_int(:limit, default: 25, min: 1, max: 50)
         render json: DashboardService.activity(current_user: current_user, limit: limit)
       end
 
