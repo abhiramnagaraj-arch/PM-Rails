@@ -48,6 +48,6 @@ module ProjectAccessScope
     return true if user.super_admin?
     return false if user.employee_id.nil?
 
-    project.owned_by?(user) || project.project_members.exists?(employee_id: user.employee_id)
+    project.owned_by?(user) || project.active_project_members.exists?(employee_id: user.employee_id)
   end
 end

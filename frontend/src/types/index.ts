@@ -114,6 +114,7 @@ export interface Project {
   owner_name: string | null;
   owner_role: string | null;
   can_manage_project?: boolean;
+  can_participate?: boolean;
   can_reopen_project?: boolean;
   can_archive_project?: boolean;
   completed_at?: string | null;
@@ -300,6 +301,8 @@ export interface Issue {
   project_id: number;
   project_name: string;
   project_vertical: Vertical;
+  project_visibility?: ProjectVisibility;
+  is_archived?: boolean;
   task_id: number | null;
   task_title: string | null;
   reporter_user_id: number | null;
@@ -315,6 +318,13 @@ export interface Issue {
   closed_at: string | null;
   created_at: string;
   updated_at: string;
+  can_manage_project?: boolean;
+  can_participate?: boolean;
+  can_edit?: boolean;
+  can_reopen?: boolean;
+  can_comment?: boolean;
+  can_promote?: boolean;
+  can_delete?: boolean;
 }
 
 export interface IssueComment {

@@ -101,5 +101,74 @@ RSpec.describe "Issue Management", type: :request do
     expect(response).to have_http_status(:created)
     expect(json_response.dig("task", "task_type")).to eq("escalation")
     expect(json_response.dig("task", "priority")).to eq("high")
+
+    # Verify status-change & promotion notifications were delivered to member
+    get "/api/v1/notifications", headers: auth_headers_for(member_user)
+    member_events = json_response["notifications"].map { |n| n["event_type"] }
+    expect(member_events).to include("comment_mention", "issue_status_changed", "issue_promoted")
+
+    # 8. Unmentioned comment still notifies the other project participant
+    post "/api/v1/issues/#{issue_id}/comments",
+         params: { body: "Following up on staging logs." }.to_json,
+         headers: auth_headers_for(member_user)
+    expect(response).to have_http_status(:created)
+
+    get "/api/v1/notifications", headers: auth_headers_for(owner_user)
+    expect(json_response["notifications"].map { |n| n["event_type"] }).to include("issue_comment")
+  end
+
+  it "binds issues strictly to project members, blocks outsiders on public projects, and prevents private @mention leaks" do
+    # 1. Outsider cannot raise an issue on a public project they do not belong to (403)
+    post "/api/v1/projects/#{other_project.id}/issues",
+         params: { title: "Should be blocked" }.to_json,
+         headers: auth_headers_for(outsider_user)
+    expect(response).to have_http_status(:forbidden)
+
+    # 2. Cannot assign an issue to someone outside the project's active team (422)
+    post "/api/v1/projects/#{project.id}/issues",
+         params: { title: "Outside assignee", assignee_id: emp_outsider.id }.to_json,
+         headers: auth_headers_for(owner_user)
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json_response.dig("error", "code")).to eq("VALIDATION_ERROR")
+
+    # 3. Outsider can view a public project issue read-only (can_edit/comment/reopen/promote all false)
+    post "/api/v1/projects/#{other_project.id}/issues",
+         params: { title: "Public project issue", assignee_id: emp_owner.id }.to_json,
+         headers: auth_headers_for(owner_user)
+    expect(response).to have_http_status(:created)
+    pub_issue_id = json_response["id"]
+
+    get "/api/v1/issues/#{pub_issue_id}", headers: auth_headers_for(outsider_user)
+    expect(response).to have_http_status(:ok)
+    expect(json_response["can_edit"]).to eq(false)
+    expect(json_response["can_comment"]).to eq(false)
+    expect(json_response["can_promote"]).to eq(false)
+    expect(json_response["can_delete"]).to eq(false)
+
+    post "/api/v1/issues/#{pub_issue_id}/comments",
+         params: { body: "Trying to hijack" }.to_json,
+         headers: auth_headers_for(outsider_user)
+    expect(response).to have_http_status(:forbidden)
+
+    # 4. Private project @mention of outsider sends ZERO notifications
+    post "/api/v1/projects/#{project.id}/issues",
+         params: { title: "Secret bug", assignee_id: emp_member.id }.to_json,
+         headers: auth_headers_for(owner_user)
+    priv_issue_id = json_response["id"]
+
+    post "/api/v1/issues/#{priv_issue_id}/comments",
+         params: { body: "Paging @outsider on private issue" }.to_json,
+         headers: auth_headers_for(owner_user)
+    expect(response).to have_http_status(:created)
+
+    get "/api/v1/notifications", headers: auth_headers_for(outsider_user)
+    expect(json_response["notifications"]).to be_empty
+
+    # 5. Released alumni cannot raise a new issue on the project (403)
+    ProjectMember.where(project: project, employee: emp_member).update_all(released_at: Time.current, release_reason: "project_completed")
+    post "/api/v1/projects/#{project.id}/issues",
+         params: { title: "After release" }.to_json,
+         headers: auth_headers_for(member_user)
+    expect(response).to have_http_status(:forbidden)
   end
 end

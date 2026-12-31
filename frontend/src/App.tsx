@@ -635,7 +635,7 @@ function WorkspaceShell() {
             />
             <Route
               path="/projects/:projectId/issues/:id"
-              element={<IssueDetailPage employees={employees} onWorkspaceChange={loadWorkspace} />}
+              element={<IssueDetailPage projects={projects} employees={employees} onWorkspaceChange={loadWorkspace} />}
             />
             <Route
               path="/team"
