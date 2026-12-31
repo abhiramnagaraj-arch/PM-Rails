@@ -18,6 +18,22 @@ module IssueService
     issue
   end
 
+  def project_participant_ids(project)
+    (project.active_project_members.pluck(:employee_id) + [project.owner_id]).compact.uniq
+  end
+
+  def validate_assignee!(project:, assignee_id:)
+    return unless assignee_id
+
+    raise ApiErrors::NotFoundError.new("Employee with id #{assignee_id} was not found.") unless Employee.exists?(id: assignee_id)
+    unless project_participant_ids(project).include?(assignee_id.to_i)
+      raise ApiErrors::ValidationError.new(
+        "assignee_id: must belong to this project's active team or be the Project Owner",
+        details: [{ field: "assignee_id", message: "must belong to this project's active team or be the Project Owner" }]
+      )
+    end
+  end
+
   def list(user:, project_id: nil, task_id: nil, severity: nil, status: nil, assignee_id: nil, q: nil)
     if severity.present? && !Issue::SEVERITIES.include?(severity)
       raise ApiErrors::BadRequestError.new("Invalid severity '#{severity}'. Expected: critical, high, medium, low.")
@@ -44,7 +60,7 @@ module IssueService
     end
 
     scope.order(Arel.sql("#{SEVERITY_CASE_SQL} DESC, issues.created_at DESC, issues.id DESC")).map do |issue|
-      IssueSerializer.render(issue)
+      IssueSerializer.render(issue, current_user: user)
     end
   end
 
@@ -68,9 +84,7 @@ module IssueService
       end
     end
 
-    if attrs[:assignee_id] && !Employee.exists?(id: attrs[:assignee_id])
-      raise ApiErrors::NotFoundError.new("Employee with id #{attrs[:assignee_id]} was not found.")
-    end
+    validate_assignee!(project: project, assignee_id: attrs[:assignee_id])
 
     issue = Issue.create!(
       attrs.merge(
@@ -95,7 +109,7 @@ module IssueService
       message: "#{user.name} raised '#{issue.title}' in #{project.name}."
     )
 
-    IssueSerializer.render(find_accessible!(issue.id, user: user))
+    IssueSerializer.render(find_accessible!(issue.id, user: user), current_user: user)
   end
 
   def update!(issue_id:, attrs:, user:)
@@ -120,9 +134,7 @@ module IssueService
       end
     end
 
-    if attrs.key?(:assignee_id) && attrs[:assignee_id] && !Employee.exists?(id: attrs[:assignee_id])
-      raise ApiErrors::NotFoundError.new("Employee with id #{attrs[:assignee_id]} was not found.")
-    end
+    validate_assignee!(project: project, assignee_id: attrs[:assignee_id]) if attrs.key?(:assignee_id)
 
     old_status = issue.status
     old_severity = issue.severity
@@ -150,6 +162,13 @@ module IssueService
         entity_id: issue.id,
         summary: "#{user.name} moved issue '#{issue.title}' to #{label}"
       )
+      NotificationService.notify_issue_event!(
+        issue: issue,
+        actor: user,
+        event_type: "issue_status_changed",
+        title: "Issue moved to #{label}",
+        message: "#{user.name} moved '#{issue.title}' to #{label}."
+      )
     end
     if attrs.key?(:severity) && attrs[:severity] != old_severity
       ActivityLogger.log(
@@ -157,6 +176,13 @@ module IssueService
         entity_type: "issue",
         entity_id: issue.id,
         summary: "#{user.name} changed severity: #{old_severity.capitalize} → #{attrs[:severity].capitalize}"
+      )
+      NotificationService.notify_issue_event!(
+        issue: issue,
+        actor: user,
+        event_type: "issue_severity_changed",
+        title: "Issue severity changed to #{attrs[:severity].capitalize}",
+        message: "#{user.name} changed '#{issue.title}' severity from #{old_severity.capitalize} to #{attrs[:severity].capitalize}."
       )
     end
     if attrs.key?(:assignee_id) && attrs[:assignee_id] != old_assignee_id
@@ -172,7 +198,8 @@ module IssueService
         actor: user,
         event_type: "issue_assigned",
         title: "Issue assigned to #{emp_name}",
-        message: "#{user.name} assigned '#{issue.title}' to #{emp_name}."
+        message: "#{user.name} assigned '#{issue.title}' to #{emp_name}.",
+        extra_employee_ids: [old_assignee_id]
       )
     end
     if attrs.key?(:title) && attrs[:title] != old_title
@@ -184,7 +211,7 @@ module IssueService
       )
     end
 
-    IssueSerializer.render(find_accessible!(issue.id, user: user))
+    IssueSerializer.render(find_accessible!(issue.id, user: user), current_user: user)
   end
 
   def reopen!(issue_id:, user:, reason: nil)
@@ -220,7 +247,7 @@ module IssueService
       message: summary
     )
 
-    IssueSerializer.render(find_accessible!(issue.id, user: user))
+    IssueSerializer.render(find_accessible!(issue.id, user: user), current_user: user)
   end
 
   def promote_to_task!(issue_id:, user:)
@@ -253,7 +280,15 @@ module IssueService
       summary: "#{user.name} promoted issue '#{issue.title}' to escalation task ##{task_payload[:id]}"
     )
 
-    { issue: IssueSerializer.render(find_accessible!(issue.id, user: user)), task: task_payload }
+    NotificationService.notify_issue_event!(
+      issue: issue,
+      actor: user,
+      event_type: "issue_promoted",
+      title: "Issue promoted to escalation task",
+      message: "#{user.name} converted '#{issue.title}' into escalation task ##{task_payload[:id]}."
+    )
+
+    { issue: IssueSerializer.render(find_accessible!(issue.id, user: user), current_user: user), task: task_payload }
   end
 
   def delete!(issue_id:, user:)
@@ -273,6 +308,7 @@ module IssueService
 
   def add_comment!(issue_id:, body:, user:)
     issue = find_accessible!(issue_id, user: user)
+    raise ApiErrors::ConflictError.new("This project is archived. Restore it before commenting on issues.") if issue.project.archived?
     unless ProjectAccessScope.can_participate_in_project?(user, issue.project) || issue.reporter_user_id == user.id
       raise ApiErrors::ForbiddenError.new("Only project participants can comment on this issue.")
     end
@@ -289,7 +325,7 @@ module IssueService
       entity_id: issue.id,
       summary: "#{user.name} commented on issue '#{issue.title}'"
     )
-    NotificationService.notify_comment_mentions!(
+    mentioned_user_ids = NotificationService.notify_comment_mentions!(
       body: body,
       actor: user,
       entity_type: "issue",
@@ -297,6 +333,14 @@ module IssueService
       entity_title: issue.title,
       project: issue.project,
       link_path: "/projects/#{issue.project_id}/issues/#{issue.id}"
+    )
+    NotificationService.notify_issue_event!(
+      issue: issue,
+      actor: user,
+      event_type: "issue_comment",
+      title: "New comment on issue",
+      message: "#{user.name} commented on '#{issue.title}'.",
+      exclude_user_ids: mentioned_user_ids
     )
 
     IssueSerializer.render_comment(comment)

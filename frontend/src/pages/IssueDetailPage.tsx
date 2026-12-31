@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowUpRight, History, MessageSquare, RotateCcw, Send, Trash2, Zap } from 'lucide-react';
-import type { ActivityLog, Employee, Issue, IssueComment, IssueSeverity, IssueStatus } from '../types';
+import { ArrowLeft, ArrowUpRight, History, Lock, MessageSquare, RotateCcw, Send, Trash2, Zap } from 'lucide-react';
+import type { ActivityLog, Employee, Issue, IssueComment, IssueSeverity, IssueStatus, Project } from '../types';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -9,15 +9,17 @@ import { formatRelativeTime } from '../utils/format';
 import { IssueStatusBadge, SeverityBadge } from '../components/issues/IssueBadges';
 
 export function IssueDetailPage({
+  projects,
   employees,
   onWorkspaceChange,
 }: {
+  projects: Project[];
   employees: Employee[];
   onWorkspaceChange: () => void;
 }) {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, canManage } = useAuth();
+  const { user } = useAuth();
   const { showToast } = useToast();
   const issueId = Number(id);
 
@@ -105,6 +107,28 @@ export function IssueDetailPage({
     }
   };
 
+  const handleDeleteIssue = async () => {
+    if (!issue || !window.confirm(`Delete issue "${issue.title}"?`)) return;
+    try {
+      await api.issues.remove(issue.id);
+      showToast('Issue deleted', 'info');
+      onWorkspaceChange();
+      navigate('/issues');
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Could not delete issue', 'error');
+    }
+  };
+
+  const eligibleAssignees = useMemo(() => {
+    if (!issue) return [];
+    const proj = projects.find((p) => p.id === issue.project_id);
+    if (!proj) return employees.filter((e) => e.id === issue.assignee_id);
+    const allowedIds = new Set<number>(proj.members.map((m) => m.id));
+    if (proj.owner_id != null) allowedIds.add(proj.owner_id);
+    if (issue.assignee_id != null) allowedIds.add(issue.assignee_id);
+    return employees.filter((emp) => allowedIds.has(emp.id));
+  }, [issue, projects, employees]);
+
   if (loading && !issue) {
     return <div className="h-64 rounded-xl bg-zinc-200/70 animate-pulse dark:bg-zinc-800/60" />;
   }
@@ -120,11 +144,12 @@ export function IssueDetailPage({
     );
   }
 
-  const canEdit =
-    canManage ||
-    issue.reporter_user_id === user?.id ||
-    (user?.employee_id != null && issue.assignee_id === user.employee_id);
-  const canReopen = issue.status === 'resolved' || issue.status === 'closed';
+  const canManageProject = Boolean(issue.can_manage_project);
+  const canEdit = Boolean(issue.can_edit);
+  const canReopen = Boolean(issue.can_reopen);
+  const canComment = Boolean(issue.can_comment);
+  const canPromote = Boolean(issue.can_promote);
+  const canDelete = Boolean(issue.can_delete);
 
   return (
     <div className="space-y-6 animate-rise">
@@ -179,13 +204,29 @@ export function IssueDetailPage({
                 <RotateCcw className="h-3.5 w-3.5" /> Reopen issue
               </button>
             )}
-            {canManage && (
+            {canPromote && (
               <button type="button" onClick={handlePromote} className="btn-primary py-1.5 text-xs">
                 <Zap className="h-3.5 w-3.5" /> Convert to Escalation Task
               </button>
             )}
+            {canDelete && (
+              <button type="button" onClick={handleDeleteIssue} className="icon-btn hover:text-rose-500" title="Delete issue">
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </div>
+
+        {(issue.is_archived || (!canEdit && !canComment)) && (
+          <div className="mt-4 flex items-center gap-2 rounded-lg bg-[#F4F3EF] px-3 py-2 text-xs text-[#6B6862] dark:bg-[#1A1A20] dark:text-[#9A9AA3]">
+            <Lock className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {issue.is_archived
+                ? 'This project is archived. Restore it before modifying or commenting on issues.'
+                : 'View only — only the Project Owner, active project members, or Super Admin can modify or comment on this issue.'}
+            </span>
+          </div>
+        )}
 
         <div className="mt-6 grid grid-cols-1 gap-3 border-t border-[#ECEAE4] pt-5 sm:grid-cols-3 dark:border-[#242429]">
           <div>
@@ -217,7 +258,7 @@ export function IssueDetailPage({
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-[#8A8780]">Assignee</label>
+            <label className="mb-1 block text-[11px] font-semibold text-[#8A8780]">Assignee (project team only)</label>
             <select
               disabled={!canEdit}
               value={issue.assignee_id ?? ''}
@@ -225,7 +266,7 @@ export function IssueDetailPage({
               className="field py-1.5 text-xs disabled:opacity-60"
             >
               <option value="">Unassigned</option>
-              {employees.map((emp) => (
+              {eligibleAssignees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
                   {emp.name}
                 </option>
@@ -272,7 +313,7 @@ export function IssueDetailPage({
                       </p>
                       <p className="mt-1 whitespace-pre-wrap text-[13px] text-[#3F3E3A] dark:text-zinc-200">{c.body}</p>
                     </div>
-                    {(canManage || c.author_user_id === user?.id) && (
+                    {!issue.is_archived && (canManageProject || c.author_user_id === user?.id) && (
                       <button
                         type="button"
                         onClick={async () => {
@@ -288,17 +329,19 @@ export function IssueDetailPage({
                 ))
               )}
             </div>
-            <form onSubmit={handleComment} className="flex gap-2">
-              <input
-                value={commentBody}
-                onChange={(e) => setCommentBody(e.target.value)}
-                placeholder="Add a comment... (use @name to mention a teammate)"
-                className="field flex-1 py-2 text-xs"
-              />
-              <button type="submit" disabled={!commentBody.trim()} className="btn-primary py-2 text-xs disabled:opacity-50">
-                <Send className="h-3.5 w-3.5" /> Post
-              </button>
-            </form>
+            {canComment && (
+              <form onSubmit={handleComment} className="flex gap-2">
+                <input
+                  value={commentBody}
+                  onChange={(e) => setCommentBody(e.target.value)}
+                  placeholder="Add a comment... (use @name to mention a teammate)"
+                  className="field flex-1 py-2 text-xs"
+                />
+                <button type="submit" disabled={!commentBody.trim()} className="btn-primary py-2 text-xs disabled:opacity-50">
+                  <Send className="h-3.5 w-3.5" /> Post
+                </button>
+              </form>
+            )}
           </div>
         ) : (
           <div className="divide-y divide-[#ECEAE4] dark:divide-[#242429]">

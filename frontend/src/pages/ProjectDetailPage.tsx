@@ -277,7 +277,9 @@ export function ProjectDetailPage({
   const due = getDueChip(project.due_date);
   const canManageProject = !isArchived && (project.can_manage_project ?? canManage);
   const isOnProject =
-    currentEmployeeId !== null && project.members.some((m) => m.id === currentEmployeeId);
+    project.can_participate ??
+    (currentEmployeeId !== null &&
+      (project.owner_id === currentEmployeeId || project.members.some((m) => m.id === currentEmployeeId)));
   const canAddTask = !isArchived && (canManageProject || isOnProject);
   const totalFte = (
     project.members.reduce((sum, m) => sum + m.allocation_percent, 0) / 100

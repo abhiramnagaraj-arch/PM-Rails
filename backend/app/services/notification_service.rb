@@ -77,10 +77,17 @@ module NotificationService
 
   def notify_comment_mentions!(body:, actor:, entity_type:, entity_id:, entity_title:, project:, link_path:)
     mentioned = MentionParser.extract_users(body)
-    return if mentioned.empty?
+    return [] if mentioned.empty?
+
+    eligible = mentioned.select do |user|
+      user.is_active &&
+        !(actor && user.id == actor.id) &&
+        !(project && !ProjectAccessScope.can_view_project?(user, project))
+    end
+    return [] if eligible.empty?
 
     deliver!(
-      recipient_users: mentioned,
+      recipient_users: eligible,
       actor: actor,
       event_type: "comment_mention",
       entity_type: entity_type,
@@ -90,6 +97,8 @@ module NotificationService
       link_path: link_path,
       project: project
     )
+
+    eligible.map(&:id)
   end
 
   def notify_project_lifecycle!(project:, actor:, event_type:, title:, message:)
@@ -109,7 +118,7 @@ module NotificationService
     )
   end
 
-  def notify_issue_event!(issue:, actor:, event_type:, title:, message:, extra_employee_ids: [])
+  def notify_issue_event!(issue:, actor:, event_type:, title:, message:, extra_employee_ids: [], exclude_user_ids: [])
     project = issue.project
     emp_ids = project.active_project_members.pluck(:employee_id) + [project.owner_id, issue.assignee_id] + Array(extra_employee_ids)
     recipients = User.where(employee_id: emp_ids.compact.uniq, is_active: true).to_a
@@ -117,6 +126,8 @@ module NotificationService
       reporter = User.find_by(id: issue.reporter_user_id, is_active: true)
       recipients << reporter if reporter
     end
+    excluded = Array(exclude_user_ids).compact
+    recipients.reject! { |u| excluded.include?(u.id) } if excluded.any?
 
     deliver!(
       recipient_users: recipients,

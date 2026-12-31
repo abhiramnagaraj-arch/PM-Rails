@@ -44,7 +44,7 @@ module Api
       end
 
       def show
-        render json: IssueSerializer.render(IssueService.find_accessible!(parse_id_param!(:id), user: current_user))
+        render json: IssueSerializer.render(IssueService.find_accessible!(parse_id_param!(:id), user: current_user), current_user: current_user)
       end
 
       def update
