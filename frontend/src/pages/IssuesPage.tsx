@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, Plus, Search } from 'lucide-react';
 import type { Employee, Issue, Project } from '../types';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { formatRelativeTime } from '../utils/format';
 import { IssueStatusBadge, SeverityBadge } from '../components/issues/IssueBadges';
@@ -15,12 +16,25 @@ export function IssuesPage({
   projects: Project[];
   employees: Employee[];
 }) {
+  const { user } = useAuth();
   const [issues, setIssues] = useState<Issue[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [severity, setSeverity] = useState('');
   const [status, setStatus] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+
+  const canRaiseAnyIssue = useMemo(
+    () =>
+      projects.some((p) => {
+        if (p.is_archived || p.status === 'archived') return false;
+        if (typeof p.can_participate === 'boolean') return p.can_participate;
+        if (user?.role === 'super_admin') return true;
+        if (user?.employee_id == null) return false;
+        return p.owner_id === user.employee_id || p.members.some((m) => m.id === user.employee_id);
+      }),
+    [projects, user],
+  );
 
   const q = useDebouncedValue(search, 250);
 
@@ -51,7 +65,13 @@ export function IssuesPage({
             {issues.length} issue{issues.length === 1 ? '' : 's'} across accessible projects
           </p>
         </div>
-        <button type="button" onClick={() => setModalOpen(true)} className="btn-primary">
+        <button
+          type="button"
+          onClick={() => setModalOpen(true)}
+          disabled={!canRaiseAnyIssue}
+          title={canRaiseAnyIssue ? undefined : 'Join or own an active project to raise an issue'}
+          className="btn-primary disabled:opacity-50"
+        >
           <Plus className="h-4 w-4" /> Raise issue
         </button>
       </div>
